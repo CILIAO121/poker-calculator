@@ -83,6 +83,7 @@
     <div id="numpad-overlay">
         <div id="numpad-panel">
             <div id="numpad-display">0</div>
+            <div id="numpad-hint"></div>
             <div class="numpad-grid">
                 <button class="nk" onclick="numpadPress('7')">7</button>
                 <button class="nk" onclick="numpadPress('8')">8</button>
@@ -97,6 +98,7 @@
                 <button class="nk" onclick="numpadPress('0')">0</button>
                 <button class="nk nk-enter" onclick="numpadConfirm()">Enter</button>
             </div>
+            <button class="nk nk-cancel" onclick="cancelNumpad()">取消</button>
         </div>
     </div>
 

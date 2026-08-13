@@ -45,6 +45,16 @@ const cardRank = c => c >> 2;
 const cardSuit = c => c & 3;
 function fullDeck(){ const d=[]; for(let i=0;i<52;i++) d.push(i); return d; }
 
+// 金額淨化：非數字、負數、Infinity 一律視為 0（所有使用者輸入的籌碼數都要先過這關）
+function sanitizeAmount(v){
+    const n=parseFloat(v);
+    return Number.isFinite(n)&&n>0?n:0;
+}
+// 有效大盲注：底池計算與加注下限驗證共用同一個基準
+function effectiveBB(){
+    return sanitizeAmount(bigBlind)||20;
+}
+
 // ============================================================
 // Hand Evaluation
 // ============================================================
@@ -200,7 +210,7 @@ function calculateEquityLive(myHand, opponents, communityCards, iterations=10000
         let valid=true;
         for(const opp of opponents){
             const preflopAction=opp.stages[0].action;
-            const preflopAmt=preflopAction==='raise'?(parseFloat(opp.stages[0].amount)||0):0;
+            const preflopAmt=preflopAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
             const effectiveRange=opp.rangeKey==='auto'
                 ? (preflopAction==='raise'&&preflopAmt>0
                     ? getOpponentRange(opp.position,preflopAmt,bigBlind)
@@ -241,7 +251,7 @@ function blindAmount(position, bb){
     return 0;
 }
 function calcPot(){
-    const bb=parseFloat(bigBlind)||20;
+    const bb=effectiveBB();
     const sb=bb/2;
 
     // Sum up blinds that are actually posted (only SB & BB positions)
@@ -254,22 +264,25 @@ function calcPot(){
     const rows=[{ label:'初始盲注', myBet:myBlind||'—', oppBet:oppBlinds||'—', added:initialPot, total:pot }];
 
     for(let s=0;s<4;s++){
-        // Max raise in this stage (for resolving call amounts)
-        const userRaiseAmt=userStages[s].action==='raise'?(parseFloat(userStages[s].amount)||0):0;
-        const oppRaiseMax=opponents.reduce((m,opp)=>opp.stages[s].action==='raise'?Math.max(m,parseFloat(opp.stages[s].amount)||0):m,0);
+        // 本階段最大加注額（供跟注者對齊）。加注金額先淨化，且翻牌前的有效加注至少 1 BB
+        const raiseAmt=v=>{ const a=sanitizeAmount(v); return s===0&&a>0?Math.max(a,bb):a; };
+        const userRaiseAmt=userStages[s].action==='raise'?raiseAmt(userStages[s].amount):0;
+        const oppRaiseMax=opponents.reduce((m,opp)=>opp.stages[s].action==='raise'?Math.max(m,raiseAmt(opp.stages[s].amount)):m,0);
         const stageMax=Math.max(userRaiseAmt,oppRaiseMax);
 
-        // User contribution (call = match stageMax; raise = amount; fold/check = 0)
+        // 各玩家投入：raise=加注額；call=跟到本階段最大加注額；fold/check/未行動=0
+        // 翻牌前無人加注時，跟注（limp）至少投入 1 BB，之後再扣除已計入的盲注
+        const callAmount=s===0?Math.max(stageMax,bb):stageMax;
         let rawMy=0;
-        if(userStages[s].action==='raise') rawMy=parseFloat(userStages[s].amount)||0;
-        else if(userStages[s].action==='call') rawMy=stageMax;
+        if(userStages[s].action==='raise') rawMy=userRaiseAmt;
+        else if(userStages[s].action==='call') rawMy=callAmount;
         const myBet=s===0 ? Math.max(0, rawMy-myBlind) : rawMy;
 
         const oppBet=opponents.reduce((sum,opp)=>{
             const oppBlind=s===0?blindAmount(opp.position,bb):0;
             let rawOpp=0;
-            if(opp.stages[s].action==='raise') rawOpp=parseFloat(opp.stages[s].amount)||0;
-            else if(opp.stages[s].action==='call') rawOpp=stageMax;
+            if(opp.stages[s].action==='raise') rawOpp=raiseAmt(opp.stages[s].amount);
+            else if(opp.stages[s].action==='call') rawOpp=callAmount;
             return sum+Math.max(0,rawOpp-oppBlind);
         },0);
 
@@ -288,11 +301,12 @@ let liveStep      = 1;   // 1=setup page, 2=main page
 let liveCards     = [null,null];
 let myPosition    = 'BTN';
 let bigBlind      = 20;
+// action 為 null 代表「尚未行動」：不計入底池、按鈕不高亮
 let userStages    = [
-    { action:'call',  amount:'' },
-    { action:'check', amount:'' },
-    { action:'check', amount:'' },
-    { action:'check', amount:'' },
+    { action:null, amount:'' },
+    { action:null, amount:'' },
+    { action:null, amount:'' },
+    { action:null, amount:'' },
 ];
 let opponents     = [];
 let oppIdCtr      = 0;
@@ -305,31 +319,63 @@ let pidCounter    = 0;
 // ============================================================
 // Numpad
 // ============================================================
-let numpadTarget=null; // {type:'user'|'opp', id, si}
+let numpadTarget=null; // {type:'user'|'opp', id, si, prevAction}
 let numpadValue='';
 
-function openNumpad(type,id,si){
-    numpadTarget={type,id,si};
+// 鍵盤面板內的錯誤提示（#error-msg 會被 overlay 遮住，不能用 showError）
+function setNumpadHint(msg){
+    const h=document.getElementById('numpad-hint');
+    if(h) h.textContent=msg||'';
+    document.getElementById('numpad-display')?.classList.toggle('numpad-error',!!msg);
+}
+function openNumpad(type,id,si,prevAction=null){
+    numpadTarget={type,id,si,prevAction};
     numpadValue='';
+    setNumpadHint('');
     document.getElementById('numpad-display').textContent='0';
     document.getElementById('numpad-overlay').classList.add('open');
 }
 function closeNumpad(){
     document.getElementById('numpad-overlay')?.classList.remove('open');
+    setNumpadHint('');
     numpadTarget=null; numpadValue='';
+}
+// 取消加注輸入：把該階段行動回退成開啟鍵盤前的狀態，不留下「加注但無金額」的半成品
+function cancelNumpad(){
+    if(numpadTarget){
+        const {type,id,si,prevAction}=numpadTarget;
+        if(type==='user'){
+            userStages[si].action=prevAction;
+            syncUserActionButtons(si);
+        } else {
+            const opp=opponents.find(o=>o.id===id);
+            if(opp){
+                opp.stages[si].action=prevAction;
+                syncOppActionButtons(id,si);
+                if(si===0) refreshOpponentRange(opp);
+            }
+        }
+    }
+    closeNumpad();
 }
 function numpadPress(d){
     if(numpadValue.length>=7) return;
     numpadValue+=d;
+    setNumpadHint('');
     document.getElementById('numpad-display').textContent=parseInt(numpadValue)||'0';
 }
 function numpadBackspace(){
     numpadValue=numpadValue.slice(0,-1);
+    setNumpadHint('');
     document.getElementById('numpad-display').textContent=parseInt(numpadValue)||'0';
 }
 function numpadConfirm(){
     if(!numpadTarget) return;
-    const val=numpadValue?String(parseInt(numpadValue)):'0';
+    const num=parseInt(numpadValue,10)||0;
+    const minBet=effectiveBB();
+    // 拒絕 0／空值與低於 1 BB 的加注；鍵盤保持開啟，讓使用者重新輸入或取消
+    if(num<=0||num<minBet){ setNumpadHint(`加注不得低於 1 BB（${minBet} 籌碼）`); return; }
+    const val=String(num);
     const {type,id,si}=numpadTarget;
     closeNumpad();
     if(type==='user'){
@@ -338,9 +384,12 @@ function numpadConfirm(){
         if(si===flowStage) handleFlowAction('user','raise');
     } else {
         const opp=opponents.find(o=>o.id===id);
-        if(opp) opp.stages[si].amount=val;
-        const el=document.getElementById(`oamt-${id}-${si}`); if(el) el.value=val;
-        if(si===flowStage){ const o=opponents.find(o=>o.id===id); if(o&&o.stages[si].action==='raise') handleFlowAction(`opp-${id}`,'raise'); }
+        if(opp){
+            opp.stages[si].amount=val;
+            const el=document.getElementById(`oamt-${id}-${si}`); if(el) el.value=val;
+            if(si===0) refreshOpponentRange(opp);
+            if(si===flowStage&&opp.stages[si].action==='raise') handleFlowAction(`opp-${id}`,'raise');
+        }
     }
 }
 
@@ -622,10 +671,9 @@ function renderLiveMode(){
                                     onclick="onUserAction(${si},'${a}')">${ACT_LABELS[a]}</button>`
                             ).join('')}
                         </div>
-                        <input type="number" class="stage-amount${st.action==='raise'?'':' hidden'}" id="uamt-${si}"
-                            value="${st.amount}" placeholder="金額" min="0" step="10"
-                            oninput="onUserAmount(${si},this.value)"
-                            onkeydown="if(event.key==='Enter')onUserRaiseConfirm(${si})">
+                        <input type="text" inputmode="none" readonly class="stage-amount${st.action==='raise'?'':' hidden'}" id="uamt-${si}"
+                            value="${st.amount}" placeholder="金額"
+                            onclick="onUserAmountClick(${si})">
                     </div>`;
                 }).join('')}
             </div>
@@ -647,7 +695,7 @@ function renderLiveMode(){
     `;
     // Event listeners
     const bbEl=document.getElementById('bb-input');
-    if(bbEl) bbEl.addEventListener('input',e=>{ bigBlind=parseFloat(e.target.value)||20; opponents.forEach(o=>refreshOpponentRange(o)); });
+    if(bbEl) bbEl.addEventListener('input',e=>{ bigBlind=sanitizeAmount(e.target.value)||20; opponents.forEach(o=>refreshOpponentRange(o)); });
 
     document.getElementById('live-result').innerHTML='';
     updateFlowHighlight();
@@ -655,7 +703,7 @@ function renderLiveMode(){
 
 function opponentRowHtml(opp, idx){
     const pfAction=opp.stages[0].action;
-    const pfAmt=pfAction==='raise'?(parseFloat(opp.stages[0].amount)||0):0;
+    const pfAmt=pfAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
     const effectiveRange=opp.rangeKey==='auto'
         ? (pfAction==='raise'&&pfAmt>0 ? getOpponentRange(opp.position,pfAmt,bigBlind) : 'random')
         : opp.rangeKey;
@@ -685,10 +733,9 @@ function opponentRowHtml(opp, idx){
                                 onclick="onOppAction(${opp.id},${si},'${a}')">${ACT_LABELS[a]}</button>`
                         ).join('')}
                     </div>
-                    <input type="number" class="stage-amount${curAct==='raise'?'':' hidden'}" id="oamt-${opp.id}-${si}"
-                        value="${opp.stages[si].amount}" placeholder="金額" min="0" step="10"
-                        oninput="onOppAmount(${opp.id},${si},this.value)"
-                        onkeydown="if(event.key==='Enter')onOppRaiseConfirm(${opp.id},${si})">
+                    <input type="text" inputmode="none" readonly class="stage-amount${curAct==='raise'?'':' hidden'}" id="oamt-${opp.id}-${si}"
+                        value="${opp.stages[si].amount}" placeholder="金額"
+                        onclick="onOppAmountClick(${opp.id},${si})">
                 </div>`;
             }).join('')}
         </div>
@@ -709,7 +756,7 @@ function opponentRowHtml(opp, idx){
 
 function refreshOpponentRange(opp){
     const pfAction=opp.stages[0].action;
-    const pfAmt=pfAction==='raise'?(parseFloat(opp.stages[0].amount)||0):0;
+    const pfAmt=pfAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
     const effectiveRange=opp.rangeKey==='auto'
         ? (pfAction==='raise'&&pfAmt>0 ? getOpponentRange(opp.position,pfAmt,bigBlind) : 'random')
         : opp.rangeKey;
@@ -840,47 +887,64 @@ function autoFillPositions(){
 // ============================================================
 function onMyPosition(val){ myPosition=val; autoFillPositions(); renderLiveMode(); }
 function onBackToSetup(){ liveStep=1; renderLiveMode(); }
-function onUserAction(si,val){
-    userStages[si].action=val;
+// 依 userStages/opponents 目前的狀態同步行動按鈕高亮與金額欄位顯示
+function syncUserActionButtons(si){
+    const val=userStages[si].action;
     ['fold','check','call','raise'].forEach(a=>{
         const btn=document.getElementById(`uact-${si}-${a}`);
         if(btn) btn.className=`act-btn act-${a}${val===a?' act-active':''}`;
     });
     const amtEl=document.getElementById(`uamt-${si}`);
     if(amtEl) amtEl.classList.toggle('hidden',val!=='raise');
-    if(val==='raise') openNumpad('user',0,si);
-    if(si===flowStage && val!=='raise') handleFlowAction('user',val);
 }
-function onOppAction(id,si,val){
+function syncOppActionButtons(id,si){
     const opp=opponents.find(o=>o.id===id); if(!opp) return;
-    opp.stages[si].action=val;
+    const val=opp.stages[si].action;
     ['fold','check','call','raise'].forEach(a=>{
         const btn=document.getElementById(`oact-${id}-${si}-${a}`);
         if(btn) btn.className=`act-btn act-${a}${val===a?' act-active':''}`;
     });
     const amtEl=document.getElementById(`oamt-${id}-${si}`);
     if(amtEl) amtEl.classList.toggle('hidden',val!=='raise');
-    if(val==='raise') openNumpad('opp',id,si);
-    if(si===0) refreshOpponentRange(opp);
-    if(si===flowStage && val!=='raise') handleFlowAction(`opp-${id}`,val);
 }
-function onUserAmount(si,val){ userStages[si].amount=val; }
-function onUserRaiseConfirm(si){
-    if(si===flowStage && userStages[si].action==='raise') handleFlowAction('user','raise');
+function onUserAction(si,val){
+    // 嚴格依行動順序：僅在流程進行中、輪到自己、且點的是當前階段時才生效，
+    // 其餘點擊一律忽略，避免畫面狀態與行動隊列／勝率計算不同步
+    if(flowStage<0||flowStage>=4||si!==flowStage||flowCurrentKey!=='user') return;
+    const prev=userStages[si].action;
+    userStages[si].action=val;
+    syncUserActionButtons(si);
+    if(val==='raise') openNumpad('user',0,si,prev);
+    else handleFlowAction('user',val);
 }
-function onOppRaiseConfirm(id,si){
-    if(si!==flowStage) return;
+function onOppAction(id,si,val){
+    // 嚴格依行動順序：僅在流程進行中、輪到該對手、且點的是當前階段時才生效，
+    // 其餘點擊一律忽略，避免畫面狀態與行動隊列／勝率計算不同步
+    if(flowStage<0||flowStage>=4||si!==flowStage||flowCurrentKey!==`opp-${id}`) return;
     const opp=opponents.find(o=>o.id===id); if(!opp) return;
-    if(opp.stages[si].action==='raise') handleFlowAction(`opp-${id}`,'raise');
+    const prev=opp.stages[si].action;
+    opp.stages[si].action=val;
+    syncOppActionButtons(id,si);
+    if(val==='raise') openNumpad('opp',id,si,prev);
+    if(si===0) refreshOpponentRange(opp);
+    if(val!=='raise') handleFlowAction(`opp-${id}`,val);
+}
+// 金額欄位為唯讀展示，點擊時（僅限輪到者的當前加注）重新開啟數字鍵盤修改金額——
+// 所有金額輸入都收斂到數字鍵盤這一條路徑，共用同一套下限驗證
+function onUserAmountClick(si){
+    if(flowStage<0||flowStage>=4||si!==flowStage||flowCurrentKey!=='user') return;
+    if(userStages[si].action!=='raise') return;
+    openNumpad('user',0,si,'raise');
+}
+function onOppAmountClick(id,si){
+    if(flowStage<0||flowStage>=4||si!==flowStage||flowCurrentKey!==`opp-${id}`) return;
+    const opp=opponents.find(o=>o.id===id);
+    if(!opp||opp.stages[si].action!=='raise') return;
+    openNumpad('opp',id,si,'raise');
 }
 function onOppPosition(id,val){
     const opp=opponents.find(o=>o.id===id); if(!opp) return;
     opp.position=val; refreshOpponentRange(opp);
-}
-function onOppAmount(id,si,val){
-    const opp=opponents.find(o=>o.id===id); if(!opp) return;
-    opp.stages[si].amount=val;
-    if(si===0&&opp.stages[0].action==='raise') refreshOpponentRange(opp);
 }
 function onRangeSelectChange(id,val){
     const opp=opponents.find(o=>o.id===id); if(!opp) return;
@@ -889,7 +953,7 @@ function onRangeSelectChange(id,val){
 
 function addOpponent(){
     if(opponents.length>=7) return;
-    opponents.push({ id:++oppIdCtr, position:'unknown', rangeKey:'auto', stages:STAGE_NAMES.map(()=>({action:'fold',amount:''})) });
+    opponents.push({ id:++oppIdCtr, position:'unknown', rangeKey:'auto', stages:STAGE_NAMES.map(()=>({action:null,amount:''})) });
     autoFillPositions();
     renderLiveMode();
 }
@@ -1063,9 +1127,9 @@ function newHand(){
     rotatePosition();
     liveStep=2;
     liveCards=[null,null];
-    userStages=[{action:'call',amount:''},{action:'check',amount:''},{action:'check',amount:''},{action:'check',amount:''}];
+    userStages=STAGE_NAMES.map(()=>({action:null,amount:''}));
     communityCards=[null,null,null,null,null];
-    opponents.forEach(opp=>{ opp.stages=STAGE_NAMES.map(()=>({action:'fold',amount:''})); });
+    opponents.forEach(opp=>{ opp.stages=STAGE_NAMES.map(()=>({action:null,amount:''})); });
     flowStage=-1; flowFolded=new Set(); flowPendingCommunity=null; flowCurrentKey=null;
     clearResults();
     updateWinBar(null);
@@ -1075,7 +1139,7 @@ function newHand(){
 }
 function resetAll(){
     liveCards=[null,null]; myPosition='BTN'; bigBlind=20;
-    userStages=[{action:'call',amount:''},{action:'check',amount:''},{action:'check',amount:''},{action:'check',amount:''}];
+    userStages=STAGE_NAMES.map(()=>({action:null,amount:''}));
     opponents=[]; oppIdCtr=0;
     players=[]; communityCards=[null,null,null,null,null]; pidCounter=0;
     liveStep=1;
@@ -1109,12 +1173,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     document.querySelector('.btn-clear').addEventListener('click',clearCard);
     document.querySelector('.btn-cancel').addEventListener('click',closePicker);
     document.getElementById('card-picker').addEventListener('click',e=>{ if(e.target.id==='card-picker') closePicker(); });
-    document.getElementById('numpad-overlay').addEventListener('click',e=>{ if(e.target.id==='numpad-overlay') closeNumpad(); });
+    document.getElementById('numpad-overlay').addEventListener('click',e=>{ if(e.target.id==='numpad-overlay') cancelNumpad(); });
     document.addEventListener('keydown',e=>{
         if(!document.getElementById('numpad-overlay').classList.contains('open')) return;
         if(e.key>='0'&&e.key<='9') numpadPress(e.key);
         else if(e.key==='Backspace') numpadBackspace();
         else if(e.key==='Enter') numpadConfirm();
-        else if(e.key==='Escape') closeNumpad();
+        else if(e.key==='Escape') cancelNumpad();
     });
 });

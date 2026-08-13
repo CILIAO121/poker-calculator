@@ -1,0 +1,319 @@
+/* ============================================================
+   Base
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Segoe UI',Arial,sans-serif;background:#0d1f0d;color:#e8e8e8;min-height:100vh;padding:calc(72px + env(safe-area-inset-top,0px)) 16px calc(60px + env(safe-area-inset-bottom,0px));}
+/* Prevent 300ms tap delay + remove blue tap flash on mobile */
+button,input,select,[role="button"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+/* Global active-state feedback for tactile response */
+button:active:not(:disabled){opacity:.72;transform:scale(.96);}
+.nk:active{opacity:1;transform:none;background:rgba(255,255,255,.25)!important;}
+
+/* Fixed win rate bar */
+#win-bar{position:fixed;top:0;left:0;right:0;z-index:200;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;background:#0d1f0d;border-bottom:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px);}
+.win-bar-left{display:flex;align-items:baseline;gap:8px;}
+.win-bar-label{font-size:.78rem;color:#888;letter-spacing:.04em;}
+#win-bar-pct{font-size:1.8rem;font-weight:800;color:#7ddf7d;line-height:1;transition:color .3s;}
+#win-bar-pct.pct-warn{color:#f0d060;}
+#win-bar-pct.pct-danger{color:#ff8080;}
+.btn-new-hand{padding:9px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.07);color:#ccc;font-size:.85rem;font-weight:600;cursor:pointer;transition:all .15s;}
+.btn-new-hand:hover{background:rgba(240,208,96,.15);border-color:rgba(240,208,96,.4);color:#f0d060;}
+.container{max-width:700px;margin:0 auto;}
+h1{text-align:center;font-size:1.6rem;font-weight:700;letter-spacing:.04em;color:#f0d060;margin-bottom:20px;text-shadow:0 1px 6px rgba(0,0,0,.6);}
+
+/* ============================================================
+   Top Row (mode tabs + reset)
+   ============================================================ */
+.top-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.btn-reset-top{flex-shrink:0;padding:8px 14px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.4);border:1px solid rgba(255,255,255,.12);border-radius:8px;font-size:.8rem;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.btn-reset-top:hover{background:rgba(255,80,80,.12);color:#ff8080;border-color:rgba(255,80,80,.35);}
+
+/* ============================================================
+   Mode Tabs
+   ============================================================ */
+.mode-tabs{flex:1;display:flex;background:rgba(255,255,255,.06);border-radius:10px;padding:4px;gap:4px;}
+.mode-tab{flex:1;padding:10px;border:none;border-radius:7px;background:transparent;color:#888;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .18s;letter-spacing:.02em;}
+.mode-tab:hover{color:#ccc;}
+.mode-tab.active{background:#2a4a2a;color:#f0d060;box-shadow:0 2px 8px rgba(0,0,0,.3);}
+.mode-desc{font-size:.74rem;color:rgba(255,255,255,.28);text-align:center;margin-bottom:20px;}
+
+/* ============================================================
+   Section Title
+   ============================================================ */
+.section-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.1em;color:#8aaa88;margin-bottom:10px;}
+
+/* ============================================================
+   Card Slots
+   ============================================================ */
+.card-slot{width:54px;height:76px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s,box-shadow .1s;user-select:none;}
+.card-slot:hover{transform:translateY(-3px);box-shadow:0 6px 18px rgba(0,0,0,.5);}
+.card-slot.empty{background:rgba(255,255,255,.07);border:2px dashed rgba(255,255,255,.2);}
+.card-slot.empty:hover{border-color:rgba(240,208,96,.5);background:rgba(240,208,96,.06);}
+.card-q{font-size:1.5rem;color:rgba(255,255,255,.25);}
+.card-slot.filled{background:#fff;border:2px solid rgba(0,0,0,.15);box-shadow:0 2px 8px rgba(0,0,0,.4);}
+.card-slot.filled.black{color:#1a1a1a;}
+.card-slot.filled.red{color:#d42020;}
+.card-inner{display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:100%;height:100%;padding:5px 4px;}
+.card-rank-top{font-size:.95rem;font-weight:700;align-self:flex-start;line-height:1;}
+.card-suit-mid{font-size:1.5rem;line-height:1;}
+.card-rank-bot{font-size:.95rem;font-weight:700;align-self:flex-end;line-height:1;transform:rotate(180deg);}
+
+/* ============================================================
+   Live Mode — Wrap
+   ============================================================ */
+#live-section-wrap{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px;margin-bottom:16px;}
+
+/* ============================================================
+   My Hand Row (cards + position side by side)
+   ============================================================ */
+.my-hand-row{display:flex;gap:18px;align-items:flex-start;margin-bottom:20px;}
+.my-hand-left{flex:1;}
+.my-hand-right{flex-shrink:0;}
+.my-cards{display:flex;gap:10px;}
+
+/* ============================================================
+   Position Select
+   ============================================================ */
+.pos-select{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:6px;color:#ddd;padding:6px 10px;font-size:1rem;cursor:pointer;min-width:80px;}
+.pos-select:focus{outline:none;border-color:rgba(240,208,96,.4);}
+
+/* ============================================================
+   Stages Grid (4 columns)
+   ============================================================ */
+.stages-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px;width:100%;}
+.stage-cell{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px;min-width:0;overflow:hidden;}
+@media(min-width:600px){.stages-grid{grid-template-columns:repeat(4,1fr);}}
+.stage-label{font-size:.66rem;text-transform:uppercase;letter-spacing:.07em;color:#7a9a78;margin-bottom:6px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+
+/* Action button group */
+.act-btns{display:flex;gap:5px;margin-bottom:8px;}
+.act-btn{flex:1;padding:11px 4px;min-height:44px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:rgba(255,255,255,.45);font-size:.78rem;font-weight:600;cursor:pointer;transition:all .12s;white-space:nowrap;line-height:1.3;}
+.act-btn:hover{background:rgba(255,255,255,.1);color:#ccc;}
+.act-btn.act-fold.act-active{background:rgba(255,80,80,.18);border-color:rgba(255,80,80,.5);color:#ff8080;}
+.act-btn.act-check.act-active{background:rgba(100,140,255,.18);border-color:rgba(100,140,255,.45);color:#8aabff;}
+.act-btn.act-call.act-active{background:rgba(80,190,80,.18);border-color:rgba(80,190,80,.45);color:#7ddf7d;}
+.act-btn.act-raise.act-active{background:rgba(240,208,96,.18);border-color:rgba(240,208,96,.5);color:#f0d060;}
+
+.stage-amount{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:5px;color:#ddd;padding:5px 7px;font-size:1rem;width:100%;transition:border-color .15s;}
+.stage-amount:focus{outline:none;border-color:rgba(240,208,96,.4);}
+.stage-amount::-webkit-inner-spin-button{opacity:.4;}
+.stage-amount.hidden{display:none;}
+
+/* ============================================================
+   My Actions Block
+   ============================================================ */
+.my-actions-block{margin-bottom:20px;}
+
+/* ============================================================
+   BB Row
+   ============================================================ */
+.bb-row{display:flex;align-items:center;gap:8px;margin-bottom:20px;flex-wrap:wrap;}
+.bb-inp{width:100px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:6px;color:#ddd;padding:7px 10px;font-size:1rem;transition:border-color .15s;}
+.bb-inp:focus{outline:none;border-color:rgba(240,208,96,.4);}
+.bb-inp::-webkit-inner-spin-button{opacity:.4;}
+.bb-unit{font-size:.8rem;color:#888;}
+
+/* ============================================================
+   Live Mode — Opponents Header
+   ============================================================ */
+.opponents-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.btn-add-opp{background:rgba(255,255,255,.07);color:#bbb;border:1px solid rgba(255,255,255,.15);border-radius:7px;padding:6px 12px;font-size:.8rem;cursor:pointer;transition:all .15s;}
+.btn-add-opp:hover{background:rgba(255,255,255,.12);color:#fff;}
+
+/* ============================================================
+   Opponent Entry
+   ============================================================ */
+.opponents-list{display:flex;flex-direction:column;gap:10px;}
+.opponent-entry{background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px;overflow:hidden;}
+
+.opp-top-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.opp-top-left{display:flex;align-items:center;gap:10px;}
+.opp-label{font-size:.82rem;font-weight:600;color:#ccc;}
+.btn-remove-opp{background:none;border:1px solid rgba(255,100,100,.25);color:rgba(255,100,100,.5);border-radius:7px;min-width:38px;min-height:38px;cursor:pointer;font-size:.8rem;transition:all .15s;display:flex;align-items:center;justify-content:center;}
+.btn-remove-opp:hover{background:rgba(255,100,100,.12);color:#ff6464;border-color:#ff6464;}
+
+.opp-stages{}
+.xbb-hint{font-size:.65rem;color:#f0d060;background:rgba(240,208,96,.12);border-radius:3px;padding:1px 4px;margin-left:2px;}
+
+/* Bet inputs (reused) */
+.bet-input{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:6px;color:#ddd;padding:7px 10px;font-size:1rem;width:100%;transition:border-color .15s;}
+.bet-input:focus{outline:none;border-color:rgba(240,208,96,.4);}
+.bet-input::-webkit-inner-spin-button{opacity:.4;}
+
+/* Range row */
+.opp-range-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;}
+.range-select{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:6px;color:#ccc;padding:6px 10px;font-size:1rem;cursor:pointer;flex-shrink:0;}
+.range-select:focus{outline:none;border-color:rgba(240,208,96,.4);}
+.range-badge{font-size:.78rem;font-weight:600;}
+.range-hands-text{font-size:.72rem;color:rgba(255,255,255,.3);line-height:1.5;}
+
+/* ============================================================
+   Live Result
+   ============================================================ */
+.live-result-box{margin-top:20px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08);}
+.live-result-win{font-size:3rem;font-weight:800;color:#7ddf7d;line-height:1;text-align:center;margin-bottom:2px;}
+.live-result-pct{font-size:1.5rem;font-weight:400;}
+.live-result-label{text-align:center;font-size:.73rem;text-transform:uppercase;letter-spacing:.12em;color:#8aaa88;margin-bottom:14px;}
+.live-result-bar-wrap{background:rgba(255,255,255,.08);border-radius:6px;height:10px;margin-bottom:10px;overflow:hidden;}
+.live-result-bar{height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);border-radius:6px;transition:width .5s ease;max-width:100%;}
+.live-result-sub{display:flex;justify-content:center;gap:24px;font-size:.82rem;color:#888;}
+
+/* ============================================================
+   Pot Table
+   ============================================================ */
+.pot-table-wrap{margin-top:20px;padding-top:18px;border-top:1px solid rgba(255,255,255,.08);overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.pot-table{width:100%;border-collapse:collapse;font-size:.82rem;margin-bottom:10px;}
+.pot-table th{text-align:left;font-size:.68rem;text-transform:uppercase;letter-spacing:.07em;color:#7a9a78;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08);}
+.pot-table td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#ccc;}
+.pot-table .pot-row-blind td{color:rgba(255,255,255,.4);}
+.pot-table .pot-total{font-weight:700;color:#f0d060;}
+.pot-final{text-align:right;font-size:.88rem;color:#ccc;margin-top:4px;}
+.pot-final strong{color:#f0d060;font-size:1rem;}
+
+/* ============================================================
+   Analysis Mode — Players
+   ============================================================ */
+#analysis-section-wrap{margin-bottom:0;}
+#players-section{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;}
+.player-row{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;}
+.player-label{font-size:.8rem;color:#999;width:44px;flex-shrink:0;}
+.player-cards{display:flex;gap:8px;flex-shrink:0;}
+.player-result{flex:1;min-width:0;}
+.result-bar-wrap{background:rgba(255,255,255,.08);border-radius:4px;height:6px;margin-bottom:5px;overflow:hidden;}
+.result-bar{height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);border-radius:4px;transition:width .4s ease;max-width:100%;}
+.result-numbers{display:flex;gap:10px;font-size:.8rem;color:#999;}
+.result-win strong{font-size:.95rem;color:#7ddf7d;}
+.btn-remove-placeholder{width:28px;flex-shrink:0;}
+.btn-remove{background:none;border:1px solid rgba(255,100,100,.3);color:rgba(255,100,100,.5);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:.75rem;flex-shrink:0;transition:all .15s;}
+.btn-remove:hover{background:rgba(255,100,100,.12);color:#ff6464;border-color:#ff6464;}
+
+/* ============================================================
+   Community Cards
+   ============================================================ */
+.community-section{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 16px;margin-bottom:18px;}
+#community-cards{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;}
+.card-group{display:flex;flex-direction:column;align-items:center;gap:7px;}
+.card-group-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:#7a9a78;}
+.card-group-slots{display:flex;gap:8px;}
+
+/* ============================================================
+   Buttons
+   ============================================================ */
+.btn-primary{width:100%;padding:14px;background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff;border:none;border-radius:10px;font-size:1rem;font-weight:600;cursor:pointer;letter-spacing:.04em;transition:opacity .15s,transform .1s;margin-bottom:12px;}
+.btn-primary:hover:not(:disabled){opacity:.9;transform:translateY(-1px);}
+.btn-primary:disabled{opacity:.45;cursor:not-allowed;}
+.btn-secondary{background:rgba(255,255,255,.07);color:#bbb;border:1px solid rgba(255,255,255,.13);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;transition:all .15s;margin-bottom:18px;}
+.btn-secondary:hover{background:rgba(255,255,255,.11);color:#fff;}
+.btn-reset{background:none;color:rgba(255,255,255,.25);border:none;font-size:.76rem;cursor:pointer;padding:4px 8px;transition:color .15s;}
+.btn-reset:hover{color:rgba(255,255,255,.55);}
+
+/* ============================================================
+   Results Footer & Error
+   ============================================================ */
+#results-footer{text-align:center;padding-top:6px;}
+#method-note{font-size:.7rem;color:rgba(255,255,255,.22);margin-bottom:6px;}
+#error-msg{background:rgba(220,50,50,.12);border:1px solid rgba(220,50,50,.35);color:#ff8080;border-radius:8px;padding:10px 14px;font-size:.85rem;margin-bottom:14px;display:none;}
+
+/* ============================================================
+   Card Picker Modal
+   ============================================================ */
+#card-picker{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:center;justify-content:center;padding:16px;}
+#card-picker.open{display:flex;}
+.picker-panel{background:#1c2e1c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:20px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.7);}
+.picker-title{font-size:.83rem;color:#8aaa88;text-align:center;margin-bottom:14px;letter-spacing:.06em;}
+.suit-buttons{display:flex;gap:8px;margin-bottom:14px;}
+.suit-btn{flex:1;padding:12px 0;min-height:50px;border-radius:8px;border:2px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);font-size:1.5rem;cursor:pointer;transition:all .14s;}
+.suit-btn[data-suit="1"],.suit-btn[data-suit="2"]{color:#e06060;}
+.suit-btn[data-suit="0"],.suit-btn[data-suit="3"]{color:#ddd;}
+.suit-btn:hover{background:rgba(255,255,255,.1);}
+.suit-btn.active{border-color:#f0d060;background:rgba(240,208,96,.12);}
+#picker-ranks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:14px;}
+.rank-btn{padding:11px 4px;min-height:44px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.07);color:#ddd;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .12s;}
+.rank-btn:hover:not(:disabled){background:rgba(240,208,96,.18);border-color:rgba(240,208,96,.4);color:#f0d060;}
+.rank-btn.selected{background:rgba(76,175,80,.28);border-color:#4caf50;color:#7ddf7d;}
+.rank-btn.used{opacity:.22;cursor:not-allowed;}
+.picker-actions{display:flex;gap:8px;}
+.btn-picker-clear{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,100,100,.3);background:transparent;color:rgba(255,100,100,.7);font-size:.83rem;cursor:pointer;transition:all .15s;}
+.btn-picker-clear:hover{background:rgba(255,100,100,.1);color:#ff8080;}
+.btn-picker-cancel{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:transparent;color:rgba(255,255,255,.38);font-size:.83rem;cursor:pointer;transition:all .15s;}
+.btn-picker-cancel:hover{background:rgba(255,255,255,.06);color:#aaa;}
+
+/* ============================================================
+   Setup Page (step 1)
+   ============================================================ */
+.setup-page{display:flex;flex-direction:column;gap:28px;padding:10px 0;}
+.setup-section{}
+.setup-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;}
+.setup-btn{padding:12px 18px;border-radius:10px;border:1.5px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#ccc;font-size:1rem;font-weight:600;cursor:pointer;transition:all .15s;min-width:52px;text-align:center;}
+.setup-btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff;}
+.setup-btn-active{background:rgba(240,208,96,.18)!important;border-color:#f0d060!important;color:#f0d060!important;}
+.setup-btn-pos{min-width:70px;}
+.setup-next-btn{margin-top:8px;font-size:1rem;padding:14px;letter-spacing:.05em;}
+.setup-back-row{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+.btn-back{padding:7px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:rgba(255,255,255,.5);font-size:.82rem;cursor:pointer;transition:all .15s;}
+.btn-back:hover{background:rgba(255,255,255,.1);color:#ccc;}
+.setup-summary{font-size:.82rem;color:#a0c4a0;letter-spacing:.03em;}
+.pos-badge{display:inline-block;padding:3px 9px;border-radius:6px;background:rgba(240,208,96,.12);border:1px solid rgba(240,208,96,.3);color:#f0d060;font-size:.75rem;font-weight:600;letter-spacing:.04em;vertical-align:middle;}
+
+/* ============================================================
+   Betting Flow Highlight
+   ============================================================ */
+.flow-indicator{text-align:center;font-size:.95rem;color:#f0d060;background:rgba(240,208,96,.08);border:1px solid rgba(240,208,96,.2);border-radius:8px;padding:9px 12px;margin-bottom:10px;letter-spacing:.03em;}
+.flow-community-pick{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.btn-continue-round{flex-shrink:0;padding:11px 16px;min-height:44px;border-radius:7px;border:1px solid #f0d060;background:rgba(240,208,96,.15);color:#f0d060;font-size:.88rem;font-weight:600;cursor:pointer;transition:all .15s;}
+.btn-continue-round:hover{background:rgba(240,208,96,.28);}
+.community-active{outline:2px solid rgba(240,208,96,.55);border-radius:12px;padding:6px;transition:outline .2s;}
+.opponent-entry.flow-active,#flow-user.flow-active{
+    outline:3px solid #f0d060;
+    box-shadow:0 0 0 3px rgba(240,208,96,.25),0 0 24px rgba(240,208,96,.35);
+    border-radius:10px;
+    background:rgba(240,208,96,.07);
+    animation:flow-pulse 1.4s ease-in-out infinite;
+}
+@keyframes flow-pulse{
+    0%,100%{box-shadow:0 0 0 3px rgba(240,208,96,.25),0 0 20px rgba(240,208,96,.3);}
+    50%{box-shadow:0 0 0 5px rgba(240,208,96,.4),0 0 32px rgba(240,208,96,.55);}
+}
+.opponent-entry.flow-waiting,#flow-user.flow-waiting{opacity:.38;filter:brightness(.7);}
+.opponent-entry.flow-folded,#flow-user.flow-folded{opacity:.18;filter:grayscale(.9) brightness(.6);}
+.cell-active{outline:2px solid rgba(240,208,96,.55);border-radius:6px;}
+.cell-dim{opacity:.35;}
+
+/* ============================================================
+   Numpad Overlay
+   ============================================================ */
+#numpad-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:300;align-items:flex-end;justify-content:center;}
+#numpad-overlay.open{display:flex;}
+#numpad-panel{width:100%;max-width:400px;background:#1a2e1a;border-radius:18px 18px 0 0;padding:20px 16px 28px;box-shadow:0 -4px 32px rgba(0,0,0,.6);}
+#numpad-display{font-size:2.4rem;font-weight:700;color:#f0d060;text-align:right;padding:8px 14px 12px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:14px;letter-spacing:.03em;min-height:60px;}
+.numpad-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.nk{padding:18px 0;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.07);color:#e8e8e8;font-size:1.3rem;font-weight:600;cursor:pointer;transition:background .1s;}
+.nk:hover{background:rgba(255,255,255,.14);}
+.nk:active{background:rgba(255,255,255,.2);}
+.nk-back{background:rgba(255,100,100,.1);border-color:rgba(255,100,100,.2);color:#ff8888;}
+.nk-back:hover{background:rgba(255,100,100,.18);}
+.nk-enter{background:rgba(240,208,96,.18);border-color:rgba(240,208,96,.4);color:#f0d060;font-size:1.1rem;}
+.nk-enter:hover{background:rgba(240,208,96,.28);}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width:560px){
+    /* h1 is redundant on mobile — win-bar already identifies the app */
+    h1{display:none;}
+    .card-slot{width:46px;height:64px;}
+    .card-suit-mid{font-size:1.2rem;}
+    #community-cards{gap:12px;}
+    .live-result-win{font-size:2.4rem;}
+    .my-hand-row{flex-direction:column;gap:12px;}
+    /* Slightly larger card slots in picker on small screens (already 5-col now) */
+    .rank-btn{min-height:46px;}
+    /* Tighten live-section padding to reclaim vertical space */
+    #live-section-wrap{padding:14px 12px;}
+    .setup-page{gap:20px;}
+}
+/* Respect user motion preference */
+@media (prefers-reduced-motion:reduce){
+    .opponent-entry.flow-active,#flow-user.flow-active{animation:none;}
+    *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;}
+}

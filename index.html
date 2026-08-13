@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>德州撲克勝率計算器</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="win-bar">
+        <div class="win-bar-left">
+            <span class="win-bar-label">勝率</span>
+            <span id="win-bar-pct">—</span>
+        </div>
+        <button class="btn-new-hand" onclick="newHand()">新的一手 ↺</button>
+    </div>
+    <div class="container">
+        <h1>♠ 德州撲克勝率計算器 ♠</h1>
+
+        <!-- Mode Toggle -->
+        <div class="top-row">
+            <div class="mode-tabs">
+                <button class="mode-tab active" data-mode="live">實戰模式</button>
+                <button class="mode-tab" data-mode="analysis">分析模式</button>
+            </div>
+            <button id="reset-btn-top" class="btn-reset-top">重置</button>
+        </div>
+        <div class="mode-desc">實戰：只輸入自己手牌＆對手行動 ／ 分析：輸入所有玩家手牌精確計算</div>
+
+        <!-- 實戰模式 -->
+        <div id="live-section-wrap">
+            <div id="live-section"></div>
+            <div id="live-result"></div>
+        </div>
+
+        <!-- 分析模式 -->
+        <div id="analysis-section-wrap" style="display:none">
+            <div class="section-title">玩家手牌</div>
+            <div id="players-section"></div>
+            <button id="add-player-btn" class="btn-secondary">＋ 新增玩家</button>
+        </div>
+
+        <!-- 公牌 (shared) -->
+        <div class="community-section">
+            <div class="section-title" style="margin-bottom:12px">公牌（選填）</div>
+            <div id="community-cards"></div>
+        </div>
+
+        <!-- Error -->
+        <div id="error-msg"></div>
+
+        <!-- Calculate -->
+        <button id="calculate-btn" class="btn-primary">計算勝率</button>
+
+        <!-- Results footer -->
+        <div id="results-footer" style="display:none">
+            <div id="method-note"></div>
+        </div>
+    </div>
+
+    <!-- Card Picker Modal -->
+    <div id="card-picker">
+        <div class="picker-panel">
+            <div class="picker-title">選擇牌張</div>
+            <div class="suit-buttons">
+                <button class="suit-btn active" data-suit="0">♠</button>
+                <button class="suit-btn" data-suit="1">♥</button>
+                <button class="suit-btn" data-suit="2">♦</button>
+                <button class="suit-btn" data-suit="3">♣</button>
+            </div>
+            <div id="picker-ranks"></div>
+            <div class="picker-actions">
+                <button class="btn-picker-clear btn-clear">清除選牌</button>
+                <button class="btn-picker-cancel btn-cancel">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Numpad overlay -->
+    <div id="numpad-overlay">
+        <div id="numpad-panel">
+            <div id="numpad-display">0</div>
+            <div class="numpad-grid">
+                <button class="nk" onclick="numpadPress('7')">7</button>
+                <button class="nk" onclick="numpadPress('8')">8</button>
+                <button class="nk" onclick="numpadPress('9')">9</button>
+                <button class="nk" onclick="numpadPress('4')">4</button>
+                <button class="nk" onclick="numpadPress('5')">5</button>
+                <button class="nk" onclick="numpadPress('6')">6</button>
+                <button class="nk" onclick="numpadPress('1')">1</button>
+                <button class="nk" onclick="numpadPress('2')">2</button>
+                <button class="nk" onclick="numpadPress('3')">3</button>
+                <button class="nk nk-back" onclick="numpadBackspace()">⌫</button>
+                <button class="nk" onclick="numpadPress('0')">0</button>
+                <button class="nk nk-enter" onclick="numpadConfirm()">Enter</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="poker.js"></script>
+</body>
+</html>

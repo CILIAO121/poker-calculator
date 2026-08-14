@@ -193,7 +193,7 @@ describe('calcPot：底池計算', () => {
 
     test('翻牌後無人下注時，跟注視同過牌、投入 0', () => {
         const p = loadPoker();
-        // 2 人桌：翻牌前我 limp（+20），翻牌圈雙方都沒下注 → 底池停在 50
+        // 2 人桌（HU）：BTN 即小盲。翻牌前我 limp 補到 1 BB，翻牌圈雙方都沒下注 → 底池停在 2 BB
         setupPot(p, {
             bb: 20, myPos: 'BTN',
             my: stages('call', 'check', 'check', 'check'),
@@ -201,8 +201,8 @@ describe('calcPot：底池計算', () => {
                 { pos: 'BB', stages: stages('check', 'call', 'check', 'check') },
             ],
         });
-        // 初始盲注 max(20, 10+20)=30 + 我 limp 20 → 50，翻牌圈不再增加
-        assert.strictEqual(p.call('calcPot').finalPot, 50);
+        // 盲注 10+20=30 + 我補足 10 → 40，翻牌圈不再增加
+        assert.strictEqual(p.call('calcPot').finalPot, 40);
     });
 
     test('尚未行動（action=null）不計入底池，開局只有盲注', () => {
@@ -234,7 +234,7 @@ describe('calcPot：底池計算', () => {
 
     test('翻牌前低於 1 BB 的加注以 1 BB 計', () => {
         const p = loadPoker();
-        // 我 BTN 加注輸入 5（低於 BB 20）→ 以 20 計；BB 跟注補 0 → 底池 30+20 = 50
+        // 2 人桌（HU）：我 BTN 加注輸入 5（低於 BB 20）→ 以 20 計、扣掉小盲 10；BB 跟注補 0 → 40
         setupPot(p, {
             bb: 20, myPos: 'BTN',
             my: stages(5, null, null, null),
@@ -242,12 +242,12 @@ describe('calcPot：底池計算', () => {
                 { pos: 'BB', stages: stages('call', null, null, null) },
             ],
         });
-        assert.strictEqual(p.call('calcPot').finalPot, 50);
+        assert.strictEqual(p.call('calcPot').finalPot, 40);
     });
 
     test('翻牌後加注與跟注都計入底池', () => {
         const p = loadPoker();
-        // 2 人桌：翻牌前我 limp（+20）→ 30+20=50；翻牌圈我下 100、BB 跟 100 → 250
+        // 2 人桌（HU）：翻牌前我 limp 補足到 1 BB → 40；翻牌圈我下 100、BB 跟 100 → 240
         setupPot(p, {
             bb: 20, myPos: 'BTN',
             my: stages('call', 100, 'check', 'check'),
@@ -255,7 +255,26 @@ describe('calcPot：底池計算', () => {
                 { pos: 'BB', stages: stages('check', 'call', 'check', 'check') },
             ],
         });
-        assert.strictEqual(p.call('calcPot').finalPot, 250);
+        assert.strictEqual(p.call('calcPot').finalPot, 240);
+    });
+
+    test('Heads-up：BTN 即小盲，limp 底池為 2 BB、加注跟注雙方投入相等', () => {
+        const p = loadPoker();
+        // limp：雙方各投入 20 → 40（修正前會多算半個大盲成 50）
+        setupPot(p, {
+            bb: 20, myPos: 'BTN',
+            my: stages('call', null, null, null),
+            opps: [{ pos: 'BB', stages: stages('check', null, null, null) }],
+        });
+        assert.strictEqual(p.call('calcPot').finalPot, 40);
+        // 加注 60 + 跟注：雙方各投入 60 → 120
+        const p2 = loadPoker();
+        setupPot(p2, {
+            bb: 20, myPos: 'BTN',
+            my: stages(60, null, null, null),
+            opps: [{ pos: 'BB', stages: stages('call', null, null, null) }],
+        });
+        assert.strictEqual(p2.call('calcPot').finalPot, 120);
     });
 });
 
@@ -422,5 +441,279 @@ describe('行動流程：嚴格依順序輸入', () => {
         assert.strictEqual(p.get('flowCurrentKey'), 'opp-2');
         p.run("onOppAction(2,0,'fold')");           // 對手2 棄牌
         assert.strictEqual(p.get('flowCurrentKey'), 'user', '加注後我需要重新行動');
+    });
+});
+
+// ============================================================
+// 合法行動規則（依撲克規則限制可用行動）
+// ============================================================
+describe('合法行動規則', () => {
+    // 3 人桌：我 BTN、對手1 SB、對手2 BB，全員初始為「尚未行動」
+    // 翻牌前順序：我(BTN) → 對手1(SB) → 對手2(BB)；翻牌後：對手1(SB) → 對手2(BB) → 我(BTN)
+    function setupLegal() {
+        const p = loadPoker();
+        p.set('bigBlind', 20);
+        p.set('myPosition', 'BTN');
+        p.set('liveStep', 2);
+        p.set('userStages', stages(null, null, null, null));
+        p.set('opponents', [
+            { id: 1, position: 'SB', rangeKey: 'auto', stages: stages(null, null, null, null) },
+            { id: 2, position: 'BB', rangeKey: 'auto', stages: stages(null, null, null, null) },
+        ]);
+        p.run('startFlow()');
+        return p;
+    }
+    // 走完翻牌前（全 limp），進入等待 Flop 公牌的狀態後開啟下一輪
+    function advanceToFlop(p) {
+        p.run("onUserAction(0,'call')");
+        p.run("onOppAction(1,0,'call')");
+        p.run("onOppAction(2,0,'check')");
+        p.run('onContinueRound()');
+    }
+
+    test('翻牌前非大盲位面對盲注：不能過牌、可以跟注（limp）', () => {
+        const p = setupLegal();
+        const la = plain(p.call('legalActions', 'user'));
+        assert.deepStrictEqual(la, { fold: true, check: false, call: true, raise: true });
+        p.run("onUserAction(0,'check')");   // 點過牌應被擋下
+        assert.strictEqual(plain(p.get('userStages'))[0].action, null);
+        assert.strictEqual(p.get('flowCurrentKey'), 'user');
+    });
+
+    test('翻牌前無人加注輪到大盲：不能跟注（沒有注可跟）、可以過牌', () => {
+        const p = setupLegal();
+        p.run("onUserAction(0,'call')");
+        p.run("onOppAction(1,0,'call')");   // SB 補半盲 → 輪到 BB
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-2');
+        p.run("onOppAction(2,0,'call')");   // BB 點跟注應被擋下
+        assert.strictEqual(plain(p.get('opponents'))[1].stages[0].action, null);
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-2');
+        p.run("onOppAction(2,0,'check')");  // 過牌可行 → 翻牌前結束、等待公牌
+        assert.strictEqual(p.get('flowPendingCommunity'), 'flop');
+    });
+
+    test('翻牌前面對加注：不能過牌、可以跟注', () => {
+        const p = setupLegal();
+        p.run("onUserAction(0,'raise')");
+        p.run("numpadPress('6'); numpadPress('0'); numpadConfirm()"); // 我加注 60
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-1');
+        p.run("onOppAction(1,0,'check')");  // 面對加注點過牌應被擋下
+        assert.strictEqual(plain(p.get('opponents'))[0].stages[0].action, null);
+        p.run("onOppAction(1,0,'call')");   // 跟注可行
+        assert.strictEqual(plain(p.get('opponents'))[0].stages[0].action, 'call');
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-2');
+    });
+
+    test('翻牌後本回合無人下注：首位行動者不能跟注（回報問題回歸）', () => {
+        const p = setupLegal();
+        advanceToFlop(p);
+        assert.strictEqual(p.get('flowStage'), 1);
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-1', '翻牌後由 SB 先行動');
+        p.run("onOppAction(1,1,'call')");   // 沒有注可跟，應被擋下
+        assert.strictEqual(plain(p.get('opponents'))[0].stages[1].action, null);
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-1');
+        p.run("onOppAction(1,1,'check')");  // 過牌可行
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-2');
+    });
+
+    test('翻牌後有人下注：不能過牌、可以跟注', () => {
+        const p = setupLegal();
+        advanceToFlop(p);
+        p.run("onOppAction(1,1,'check')");  // SB 過牌 → 輪到 BB
+        p.run("onOppAction(2,1,'raise')");
+        p.run("numpadPress('6'); numpadPress('0'); numpadConfirm()"); // BB 下注 60 → 輪到我
+        assert.strictEqual(p.get('flowCurrentKey'), 'user');
+        p.run("onUserAction(1,'check')");   // 面對下注點過牌應被擋下
+        assert.strictEqual(plain(p.get('userStages'))[1].action, null);
+        p.run("onUserAction(1,'call')");    // 跟注可行 → SB 被重新排入
+        assert.strictEqual(plain(p.get('userStages'))[1].action, 'call');
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-1');
+    });
+
+    test('自己的加注不算「面對下注」，別人的加注才算', () => {
+        const p = setupLegal();
+        p.run('flowStage=1');
+        p.run("userStages[1]={action:'raise',amount:'60'}");
+        // 對加注者本人：本回合沒有「別人的」注 → 仍可過牌、不能跟注
+        assert.deepStrictEqual(plain(p.call('legalActions', 'user')),
+            { fold: true, check: true, call: false, raise: true });
+        // 對其他人：面對我的下注 → 不能過牌、可以跟注
+        assert.deepStrictEqual(plain(p.call('legalActions', 'opp-1')),
+            { fold: true, check: false, call: true, raise: true });
+    });
+
+    test('多次 re-raise 後，最早的加注者輪回時仍面對下注', () => {
+        const p = setupLegal();
+        p.run("onUserAction(0,'raise')");
+        p.run("numpadPress('4'); numpadPress('0'); numpadConfirm()");   // 我加注 40
+        p.run("onOppAction(1,0,'raise')");
+        p.run("numpadPress('9'); numpadPress('9'); numpadConfirm()");   // 對手1 re-raise 99
+        p.run("onOppAction(2,0,'fold')");                               // 對手2 棄牌 → 輪回我
+        assert.strictEqual(p.get('flowCurrentKey'), 'user');
+        // 我面對對手1 的 re-raise：不能過牌、可以跟注或再加注
+        assert.deepStrictEqual(plain(p.call('legalActions', 'user')),
+            { fold: true, check: false, call: true, raise: true });
+    });
+
+    test('加注者被 re-raise 後棄牌（action 被覆寫），後手仍判定面對下注', () => {
+        // 4 人桌：對手3(CO) 先加注 → 我 re-raise → 對手3 輪回棄牌 → 檢查再後面的人
+        const p = loadPoker();
+        p.set('bigBlind', 20);
+        p.set('myPosition', 'BTN');
+        p.set('liveStep', 2);
+        p.set('userStages', stages(null, null, null, null));
+        p.set('opponents', [
+            { id: 1, position: 'SB', rangeKey: 'auto', stages: stages(null, null, null, null) },
+            { id: 2, position: 'BB', rangeKey: 'auto', stages: stages(null, null, null, null) },
+            { id: 3, position: 'CO', rangeKey: 'auto', stages: stages(null, null, null, null) },
+        ]);
+        p.run('startFlow()');
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-3', '4 人桌翻牌前由 CO 先行動');
+        p.run("onOppAction(3,0,'raise')");
+        p.run("numpadPress('4'); numpadPress('0'); numpadConfirm()");   // CO 加注 40
+        p.run("onUserAction(0,'call')");                                // 我跟注
+        p.run("onOppAction(1,0,'raise')");
+        p.run("numpadPress('9'); numpadPress('9'); numpadConfirm()");   // SB re-raise 99
+        p.run("onOppAction(2,0,'fold')");                               // BB 棄牌
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-3');
+        p.run("onOppAction(3,0,'fold')");   // CO 棄牌：自己的 raise 被覆寫成 fold
+        // 輪回我：SB 的 re-raise 仍在 → 仍判定面對下注
+        assert.strictEqual(p.get('flowCurrentKey'), 'user');
+        assert.deepStrictEqual(plain(p.call('legalActions', 'user')),
+            { fold: true, check: false, call: true, raise: true });
+    });
+});
+
+// ============================================================
+// Heads-up（2 人桌）流程與 DOM 副作用
+// ============================================================
+describe('Heads-up 流程與 DOM 副作用', () => {
+    // 2 人桌：我 BTN（即小盲）、對手1 BB
+    function setupHU() {
+        const p = loadPoker();
+        p.set('bigBlind', 20);
+        p.set('myPosition', 'BTN');
+        p.set('liveStep', 2);
+        p.set('userStages', stages(null, null, null, null));
+        p.set('opponents', [
+            { id: 1, position: 'BB', rangeKey: 'auto', stages: stages(null, null, null, null) },
+        ]);
+        p.run('startFlow()');
+        return p;
+    }
+
+    test('HU 翻牌前由 BTN 先行動且不能過牌；BB 無人加注不能跟注', () => {
+        const p = setupHU();
+        assert.strictEqual(p.get('flowCurrentKey'), 'user', 'HU 翻牌前 BTN（小盲）先行動');
+        assert.deepStrictEqual(plain(p.call('legalActions', 'user')),
+            { fold: true, check: false, call: true, raise: true });
+        p.run("onUserAction(0,'call')");    // 我 limp
+        assert.deepStrictEqual(plain(p.call('legalActions', 'opp-1')),
+            { fold: true, check: true, call: false, raise: true });
+    });
+
+    test('HU 翻牌後由 BB 先行動（修正前錯誤地由 BTN 先動）', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'call')");
+        p.run("onOppAction(1,0,'check')");  // 翻牌前結束 → 等待公牌
+        p.run('onContinueRound()');
+        assert.strictEqual(p.get('flowStage'), 1);
+        assert.strictEqual(p.get('flowCurrentKey'), 'opp-1', 'HU 翻牌後 BB 先行動');
+    });
+
+    test('按鈕可用性：只有當前行動者的合法行動可點，其他人整排變灰', () => {
+        const p = setupHU();
+        // 輪到我（BTN）：跟注/加注/棄牌可點、過牌變灰
+        assert.strictEqual(p.el('uact-0-call').disabled, false);
+        assert.strictEqual(p.el('uact-0-raise').disabled, false);
+        assert.strictEqual(p.el('uact-0-fold').disabled, false);
+        assert.strictEqual(p.el('uact-0-check').disabled, true);
+        // 沒輪到的對手整排變灰
+        ['fold', 'check', 'call', 'raise'].forEach(a =>
+            assert.strictEqual(p.el(`oact-1-0-${a}`).disabled, true, `對手的 ${a} 應變灰`));
+        // 我行動後輪到對手：換對手的合法行動可點、我整排變灰
+        p.run("onUserAction(0,'call')");
+        assert.strictEqual(p.el('oact-1-0-check').disabled, false);
+        assert.strictEqual(p.el('oact-1-0-call').disabled, true);
+        assert.strictEqual(p.el('uact-0-call').disabled, true);
+    });
+
+    test('階段推進後，上一階段的按鈕不殘留可點狀態', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'call')");
+        p.run("onOppAction(1,0,'check')");
+        p.run('onContinueRound()');         // 進入 Flop，BB 先行動
+        // 上一階段（翻牌前）與非當前行動者全部變灰，只有 BB 的 Flop 合法行動可點
+        assert.strictEqual(p.el('uact-0-call').disabled, true, '翻牌前的按鈕應變灰');
+        assert.strictEqual(p.el('oact-1-1-check').disabled, false);
+        assert.strictEqual(p.el('oact-1-1-call').disabled, true, '無人下注不能跟注');
+    });
+
+    test('數字鍵盤拒絕時面板內提示顯示原因、輸入後恢復', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'raise')");
+        p.run("numpadPress('5'); numpadConfirm()");  // 5 < BB 20 → 拒絕
+        assert.match(p.el('numpad-hint').textContent, /不得低於 1 BB/);
+        assert.strictEqual(p.el('numpad-display').classList.contains('numpad-error'), true);
+        p.run("numpadPress('0')");                   // 繼續輸入 → 提示清空
+        assert.strictEqual(p.el('numpad-hint').textContent, '');
+        assert.strictEqual(p.el('numpad-display').classList.contains('numpad-error'), false);
+    });
+
+    test('牌局中按「重置」後流程狀態歸零，新牌局可正常啟動（M1 回歸）', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'call')");    // 牌局進行中
+        p.run('resetAll()');
+        assert.strictEqual(p.get('flowStage'), -1, '流程應回到未開始');
+        assert.strictEqual(p.get('flowCurrentKey'), null);
+        assert.strictEqual(p.get('flowFolded').size, 0);
+        assert.strictEqual(p.get('flowPendingCommunity'), null);
+        // selectCard 只在 flowStage===-1 時啟動流程——重置後必須能重新啟動
+        p.run('startFlow()');
+        assert.strictEqual(p.get('flowStage'), 0);
+    });
+
+    test('設定頁按「計算勝率」被擋下並顯示提示（位置組合尚未定型）', () => {
+        const p = loadPoker();
+        p.set('liveStep', 1);
+        p.set('liveCards', [0, 5]);
+        p.run('calculate()');
+        assert.match(p.el('error-msg').textContent, /下一步/, '應提示先進入牌局');
+        assert.notStrictEqual(p.el('calculate-btn').textContent, '計算中...', '不應進入計算');
+    });
+
+    test('重置時開著的數字鍵盤與選牌面板會一併關閉', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'raise')");   // 開啟數字鍵盤
+        assert.strictEqual(p.el('numpad-overlay').classList.contains('open'), true);
+        p.run('newHand()');
+        assert.strictEqual(p.el('numpad-overlay').classList.contains('open'), false, '鍵盤應關閉');
+        assert.strictEqual(p.run('numpadTarget===null'), true);
+        p.run("openPicker('live',0,0)");    // 開啟選牌面板
+        assert.strictEqual(p.el('card-picker').classList.contains('open'), true);
+        p.run('resetAll()');
+        assert.strictEqual(p.el('card-picker').classList.contains('open'), false, '選牌面板應關閉');
+        assert.strictEqual(p.run('pickerTarget===null'), true);
+    });
+
+    test('切到分析模式再切回實戰模式，流程狀態歸零（M1 回歸）', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'call')");
+        p.run("setMode('analysis')");
+        p.run("setMode('live')");
+        assert.strictEqual(p.get('flowStage'), -1);
+        assert.strictEqual(p.get('flowCurrentKey'), null);
+        assert.strictEqual(p.get('liveStep'), 1, '切回實戰模式應回到設定頁');
+    });
+
+    test('自動捲動：輪到自己時捲動一次，同回合內重繪不重複捲動', () => {
+        const p = setupHU();
+        assert.strictEqual(p.el('flow-user').scrollCount, 1, '開局輪到我先捲動一次');
+        p.run('updateFlowHighlight()');     // 同回合內重繪（例如改公牌）
+        p.run('updateFlowHighlight()');
+        assert.strictEqual(p.el('flow-user').scrollCount, 1, '重繪不應重複捲動');
+        p.run("onUserAction(0,'call')");    // 輪到對手 → 對手捲動
+        assert.strictEqual(p.el('flow-opp-1').scrollCount, 1);
+        assert.strictEqual(p.el('flow-user').scrollCount, 1);
     });
 });

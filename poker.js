@@ -245,19 +245,21 @@ function calculateEquityLive(myHand, opponents, communityCards, iterations=10000
 // 底池計算
 // Preflop: SB/BB blinds are auto-added in the initial row.
 // So for preflop bets we deduct the blind already counted to avoid double-counting.
-function blindAmount(position, bb){
+function blindAmount(position, bb, headsUp){
     if(position==='BB') return bb;
     if(position==='SB') return bb/2;
+    if(headsUp&&position==='BTN') return bb/2; // heads-up 的按鈕位就是小盲
     return 0;
 }
 function calcPot(){
     const bb=effectiveBB();
     const sb=bb/2;
+    const headsUp=(1+opponents.length)===2;
 
     // Sum up blinds that are actually posted (only SB & BB positions)
-    const myBlind=blindAmount(myPosition,bb);
-    const oppBlinds=opponents.reduce((sum,opp)=>sum+blindAmount(opp.position,bb),0);
-    // Always include at least SB+BB even if no one is in those positions
+    const myBlind=blindAmount(myPosition,bb,headsUp);
+    const oppBlinds=opponents.reduce((sum,opp)=>sum+blindAmount(opp.position,bb,headsUp),0);
+    // 保底 SB+BB 僅為防禦異常位置組合——正常 2~8 人桌經 autoFillPositions 後兩者必然相等
     const initialPot=Math.max(myBlind+oppBlinds, sb+bb);
 
     let pot=initialPot;
@@ -279,7 +281,7 @@ function calcPot(){
         const myBet=s===0 ? Math.max(0, rawMy-myBlind) : rawMy;
 
         const oppBet=opponents.reduce((sum,opp)=>{
-            const oppBlind=s===0?blindAmount(opp.position,bb):0;
+            const oppBlind=s===0?blindAmount(opp.position,bb,headsUp):0;
             let rawOpp=0;
             if(opp.stages[s].action==='raise') rawOpp=raiseAmt(opp.stages[s].amount);
             else if(opp.stages[s].action==='call') rawOpp=callAmount;
@@ -402,6 +404,7 @@ let flowActed          = [];   // actors who acted in current sub-round (reset o
 let flowFolded         = new Set(); // keys of folded players
 let flowCurrentKey     = null;
 let flowPendingCommunity = null; // null | 'flop' | 'turn' | 'river'
+let lastScrolledKey    = null;   // 上次自動捲動的對象，避免同一人回合中重繪時畫面反覆跳動
 
 function buildFlowOrder(stage){
     const all=[
@@ -419,15 +422,26 @@ function buildFlowOrder(stage){
         const start=(bbIdx+1)%posSet.length;
         ordered=[...posSet.slice(start),...posSet.slice(0,start)];
     } else {
-        // Post-flop: SB first
-        const sbIdx=posSet.indexOf('SB');
-        const start=sbIdx>=0?sbIdx:0;
+        // Post-flop: SB first；heads-up 沒有 SB 位，依 HU 規則改由 BB 先行動
+        let start=posSet.indexOf('SB');
+        if(start<0) start=Math.max(posSet.indexOf('BB'),0);
         ordered=[...posSet.slice(start),...posSet.slice(0,start)];
     }
     return [...all].sort((a,b)=>{
         const ai=ordered.indexOf(getPos(a)), bi=ordered.indexOf(getPos(b));
         return (ai<0?99:ai)-(bi<0?99:bi);
     });
+}
+
+// 重置行動流程狀態——新的一手、重置按鈕、切回實戰模式三處共用，
+// 避免殘留的 flowStage/flowCurrentKey 讓按鈕全灰、流程無法重新啟動
+function resetFlowState(){
+    flowStage=-1; flowQueue=[]; flowActed=[];
+    flowFolded=new Set(); flowCurrentKey=null;
+    flowPendingCommunity=null; lastScrolledKey=null;
+    // 重置時若數字鍵盤或選牌面板還開著，一併關閉，避免殘留的目標指向新牌局
+    closeNumpad();
+    closePicker();
 }
 
 function startFlow(){
@@ -490,6 +504,30 @@ function onContinueRound(){
     startStageFlow();
 }
 
+// 判斷 key 玩家「本子回合是否面對別人的下注」——排除自己的加注
+// （自己加注後被 re-raise 輪回來時，面對的是別人那筆更大的注）
+function stageFacingRaise(key){
+    const s=flowStage;
+    if(key!=='user' && userStages[s].action==='raise') return true;
+    return opponents.some(o=>`opp-${o.id}`!==key && o.stages[s].action==='raise');
+}
+// 當前流程狀態下，key 玩家的合法行動集合（棄牌依規則任何時候都合法）
+function legalActions(key){
+    const facingRaise=stageFacingRaise(key);
+    if(flowStage===0){
+        // 翻牌前：盲注恆為有效注──非大盲位不能過牌；大盲位無人加注時沒有注可跟
+        if(facingRaise) return {fold:true,check:false,call:true,raise:true};
+        const pos=key==='user'?myPosition:(opponents.find(o=>`opp-${o.id}`===key)?.position);
+        return pos==='BB'
+            ? {fold:true,check:true,call:false,raise:true}
+            : {fold:true,check:false,call:true,raise:true};
+    }
+    // 翻牌後：沒人下注不能跟注；有人下注不能過牌
+    return facingRaise
+        ? {fold:true,check:false,call:true,raise:true}
+        : {fold:true,check:true,call:false,raise:true};
+}
+
 function updateFlowHighlight(){
     // User block
     const ub=document.getElementById('flow-user');
@@ -497,6 +535,9 @@ function updateFlowHighlight(){
         ub.classList.toggle('flow-active', flowCurrentKey==='user');
         ub.classList.toggle('flow-folded', flowFolded.has('user'));
         ub.classList.toggle('flow-waiting', flowCurrentKey!==null&&flowCurrentKey!=='user'&&!flowFolded.has('user'));
+        if(flowCurrentKey==='user'&&flowCurrentKey!==lastScrolledKey){
+            ub.scrollIntoView({behavior:'smooth',block:'center'});
+        }
     }
     // Opponents
     opponents.forEach(opp=>{
@@ -506,11 +547,25 @@ function updateFlowHighlight(){
             el.classList.toggle('flow-active', flowCurrentKey===key);
             el.classList.toggle('flow-folded', flowFolded.has(key));
             el.classList.toggle('flow-waiting', flowCurrentKey!==null&&flowCurrentKey!==key&&!flowFolded.has(key));
-            if(flowCurrentKey===key){
+            if(flowCurrentKey===key&&flowCurrentKey!==lastScrolledKey){
                 el.scrollIntoView({behavior:'smooth',block:'center'});
             }
         }
     });
+    lastScrolledKey=flowCurrentKey;
+    // 按鈕可用性同步：只有「當前行動者在當前階段的合法行動」可點，
+    // 其餘（其他玩家的、其他階段的、流程未進行時的）一律 disabled 變灰
+    const legal=(flowStage>=0&&flowStage<4&&flowCurrentKey)?legalActions(flowCurrentKey):null;
+    const setBtns=(prefix,isCurrent)=>{
+        for(let s=0;s<4;s++){
+            ['fold','check','call','raise'].forEach(a=>{
+                const btn=document.getElementById(`${prefix}-${s}-${a}`);
+                if(btn) btn.disabled=!(legal&&isCurrent&&s===flowStage&&legal[a]);
+            });
+        }
+    };
+    setBtns('uact',flowCurrentKey==='user');
+    opponents.forEach(o=>setBtns(`oact-${o.id}`,flowCurrentKey===`opp-${o.id}`));
     // Stage cell dimming
     for(let s=0;s<4;s++){
         const isActive=(flowStage===s);
@@ -622,6 +677,7 @@ function renderLiveSetup(){
 function onSetupPlayers(n){
     while(opponents.length>n-1) opponents.pop();
     while(opponents.length<n-1) addOpponent();
+    autoFillPositions(); // 減少人數時也要重排位置，避免殘留該人數不存在的位置組合
     renderLiveSetup();
 }
 function onSetupPosition(pos){ myPosition=pos; renderLiveSetup(); }
@@ -845,7 +901,7 @@ function potTableHtml(rows, finalPot){
 // ============================================================
 function setMode(mode){
     currentMode=mode;
-    if(mode==='live') liveStep=1;
+    if(mode==='live'){ liveStep=1; resetFlowState(); } // 切回實戰模式＝回設定頁，牌局進度一併重置
     document.querySelectorAll('.mode-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.mode===mode));
     document.getElementById('live-section-wrap').style.display=mode==='live'?'':'none';
     document.getElementById('analysis-section-wrap').style.display=mode==='analysis'?'':'none';
@@ -911,6 +967,7 @@ function onUserAction(si,val){
     // 嚴格依行動順序：僅在流程進行中、輪到自己、且點的是當前階段時才生效，
     // 其餘點擊一律忽略，避免畫面狀態與行動隊列／勝率計算不同步
     if(flowStage<0||flowStage>=4||si!==flowStage||flowCurrentKey!=='user') return;
+    if(!legalActions('user')[val]) return; // 不合法行動（無注可跟／面對下注不能過牌）一律擋下
     const prev=userStages[si].action;
     userStages[si].action=val;
     syncUserActionButtons(si);
@@ -921,6 +978,7 @@ function onOppAction(id,si,val){
     // 嚴格依行動順序：僅在流程進行中、輪到該對手、且點的是當前階段時才生效，
     // 其餘點擊一律忽略，避免畫面狀態與行動隊列／勝率計算不同步
     if(flowStage<0||flowStage>=4||si!==flowStage||flowCurrentKey!==`opp-${id}`) return;
+    if(!legalActions(`opp-${id}`)[val]) return; // 不合法行動（無注可跟／面對下注不能過牌）一律擋下
     const opp=opponents.find(o=>o.id===id); if(!opp) return;
     const prev=opp.stages[si].action;
     opp.stages[si].action=val;
@@ -1030,6 +1088,8 @@ function validateCommunity(){
 
 function calculate(){
     document.getElementById('error-msg').style.display='none';
+    // 設定頁的人數／位置尚未定型，不允許計算，避免用非法位置組合算出錯誤底池
+    if(currentMode==='live'&&liveStep===1){ showError('請先完成設定，按「下一步」進入牌局！'); return; }
     if(currentMode==='live') doCalculateLive(); else doCalculateAnalysis();
 }
 
@@ -1130,7 +1190,7 @@ function newHand(){
     userStages=STAGE_NAMES.map(()=>({action:null,amount:''}));
     communityCards=[null,null,null,null,null];
     opponents.forEach(opp=>{ opp.stages=STAGE_NAMES.map(()=>({action:null,amount:''})); });
-    flowStage=-1; flowFolded=new Set(); flowPendingCommunity=null; flowCurrentKey=null;
+    resetFlowState();
     clearResults();
     updateWinBar(null);
     renderLiveMode();
@@ -1143,6 +1203,7 @@ function resetAll(){
     opponents=[]; oppIdCtr=0;
     players=[]; communityCards=[null,null,null,null,null]; pidCounter=0;
     liveStep=1;
+    resetFlowState();
     clearResults();
     addOpponent();
     if(currentMode==='analysis'){ addPlayer(); addPlayer(); renderPlayers(); }

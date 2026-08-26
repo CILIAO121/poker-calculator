@@ -20,27 +20,16 @@
     <div class="container">
         <h1>♠ 德州撲克勝率計算器 ♠</h1>
 
-        <!-- Mode Toggle -->
+        <!-- 頂列：說明 + 重置 -->
         <div class="top-row">
-            <div class="mode-tabs">
-                <button class="mode-tab active" data-mode="live">實戰模式</button>
-                <button class="mode-tab" data-mode="analysis">分析模式</button>
-            </div>
+            <div class="app-desc">輸入自己手牌與對手行動，依位置＆下注推測範圍計算勝率</div>
             <button id="reset-btn-top" class="btn-reset-top">重置</button>
         </div>
-        <div class="mode-desc">實戰：只輸入自己手牌＆對手行動 ／ 分析：輸入所有玩家手牌精確計算</div>
 
         <!-- 實戰模式 -->
         <div id="live-section-wrap">
             <div id="live-section"></div>
             <div id="live-result"></div>
-        </div>
-
-        <!-- 分析模式 -->
-        <div id="analysis-section-wrap" style="display:none">
-            <div class="section-title">玩家手牌</div>
-            <div id="players-section"></div>
-            <button id="add-player-btn" class="btn-secondary">＋ 新增玩家</button>
         </div>
 
         <!-- 公牌 (shared) -->

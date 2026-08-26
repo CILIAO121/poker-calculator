@@ -6,7 +6,6 @@ const SUITS = ['♠','♥','♦','♣'];
 const SUIT_COLORS = ['black','red','red','black'];
 
 const STAGE_NAMES = ['翻牌前', 'Flop', 'Turn', 'River'];
-const POSITIONS   = ['UTG','UTG+1','MP','HJ','CO','BTN','SB','BB'];
 // Positions used for each total player count (clockwise table order)
 const POSITION_SETS = {
     2: ['BTN','BB'],
@@ -162,43 +161,6 @@ function runOnce(playerHands,board){
     return { winners, winCount:winners.filter(Boolean).length };
 }
 
-// 分析模式
-function calculateEquityAnalysis(playerHands, communityCards, iterations=10000){
-    const n=playerHands.length;
-    const wins=new Array(n).fill(0), ties=new Array(n).fill(0);
-    const usedSet=new Set();
-    playerHands.forEach(h=>h.forEach(c=>usedSet.add(c)));
-    communityCards.forEach(c=>usedSet.add(c));
-    const remaining=fullDeck().filter(c=>!usedSet.has(c));
-    const need=5-communityCards.length;
-    let totalRuns=0, method='';
-    if(need===0){
-        const {winners,winCount}=runOnce(playerHands,communityCards);
-        winners.forEach((w,i)=>{ if(w){ winCount===1?wins[i]++:ties[i]++; } });
-        totalRuns=1; method='精確計算（河牌後）';
-    } else if(need<=2){
-        const combos=[];
-        if(need===1){ remaining.forEach(c=>combos.push([c])); }
-        else { for(let i=0;i<remaining.length;i++) for(let j=i+1;j<remaining.length;j++) combos.push([remaining[i],remaining[j]]); }
-        for(const extra of combos){
-            const board=[...communityCards,...extra];
-            const {winners,winCount}=runOnce(playerHands,board);
-            winners.forEach((w,i)=>{ if(w){ winCount===1?wins[i]++:ties[i]++; } });
-            totalRuns++;
-        }
-        method=`精確計算（${totalRuns.toLocaleString()} 種組合）`;
-    } else {
-        for(let i=0;i<iterations;i++){
-            const board=[...communityCards,...pickRandom(remaining,need)];
-            const {winners,winCount}=runOnce(playerHands,board);
-            winners.forEach((w,i)=>{ if(w){ winCount===1?wins[i]++:ties[i]++; } });
-            totalRuns++;
-        }
-        method=`蒙地卡羅模擬（${iterations.toLocaleString()} 次）`;
-    }
-    return { method, results:Array.from({length:n},(_,i)=>({ win:wins[i]/totalRuns*100, tie:ties[i]/totalRuns*100, equity:(wins[i]+ties[i]*0.5)/totalRuns*100 })) };
-}
-
 // 實戰模式：對手依範圍隨機發牌
 function calculateEquityLive(myHand, opponents, communityCards, iterations=10000){
     const usedBase=new Set([...myHand,...communityCards]);
@@ -298,7 +260,6 @@ function calcPot(){
 // ============================================================
 // UI State
 // ============================================================
-let currentMode   = 'live';
 let liveStep      = 1;   // 1=setup page, 2=main page
 let liveCards     = [null,null];
 let myPosition    = 'BTN';
@@ -312,11 +273,9 @@ let userStages    = [
 ];
 let opponents     = [];
 let oppIdCtr      = 0;
-let players       = [];
 let communityCards= [null,null,null,null,null];
 let pickerTarget  = null;
 let pickerSuit    = 0;
-let pidCounter    = 0;
 
 // ============================================================
 // Numpad
@@ -616,8 +575,7 @@ function updateFlowHighlight(){
 
 function getUsedCards(){
     const used=new Set();
-    if(currentMode==='live'){ liveCards.forEach(c=>{ if(c!==null) used.add(c); }); }
-    else { players.forEach(p=>p.cards.forEach(c=>{ if(c!==null) used.add(c); })); }
+    liveCards.forEach(c=>{ if(c!==null) used.add(c); });
     communityCards.forEach(c=>{ if(c!==null) used.add(c); });
     return used;
 }
@@ -634,13 +592,6 @@ function cardSlotHtml(card, onclick){
             <span class="card-suit-mid">${suit}</span>
             <span class="card-rank-bot">${rank}</span>
         </div></div>`;
-}
-
-function positionSelect(value, onchangeFn){
-    return `<select class="pos-select" onchange="${onchangeFn}">
-        <option value="unknown" ${value==='unknown'?'selected':''}>位置?</option>
-        ${POSITIONS.map(p=>`<option value="${p}" ${value===p?'selected':''}>${p}</option>`).join('')}
-    </select>`;
 }
 
 // ============================================================
@@ -675,12 +626,18 @@ function renderLiveSetup(){
     document.getElementById('live-result').innerHTML='';
 }
 function onSetupPlayers(n){
+    // 變更桌上人數＝這手作廢：重置流程，避免隊列殘留指向已移除的對手造成死鎖
+    if(opponents.length!==n-1) resetFlowState();
     while(opponents.length>n-1) opponents.pop();
     while(opponents.length<n-1) addOpponent();
     autoFillPositions(); // 減少人數時也要重排位置，避免殘留該人數不存在的位置組合
     renderLiveSetup();
 }
-function onSetupPosition(pos){ myPosition=pos; renderLiveSetup(); }
+function onSetupPosition(pos){
+    // 中途變更自己的位置＝這手作廢（否則已記錄的行動與新位置對不上）
+    if(pos!==myPosition) resetFlowState();
+    myPosition=pos; renderLiveSetup();
+}
 function onSetupNext(){
     liveStep=2;
     autoFillPositions();
@@ -827,23 +784,6 @@ function refreshOpponentRange(opp){
     if(handsEl) handsEl.textContent=RANGE_HANDS[effectiveRange];
 }
 
-function renderPlayers(){
-    const section=document.getElementById('players-section');
-    section.innerHTML=players.map((player,idx)=>`
-        <div class="player-row" id="prow-${player.id}">
-            <div class="player-label">玩家 ${idx+1}</div>
-            <div class="player-cards">
-                ${player.cards.map((card,ci)=>cardSlotHtml(card,`openPicker('player',${player.id},${ci})`)).join('')}
-            </div>
-            <div class="player-result" id="result-${player.id}"></div>
-            ${players.length>2
-                ?`<button class="btn-remove" onclick="removePlayer(${player.id})" title="移除玩家">✕</button>`
-                :'<div class="btn-remove-placeholder"></div>'}
-        </div>
-    `).join('');
-    document.getElementById('add-player-btn').style.display=players.length>=6?'none':'';
-}
-
 function renderCommunity(){
     document.getElementById('community-cards').innerHTML=`
         <div class="card-group"><div class="card-group-label">Flop</div>
@@ -859,10 +799,8 @@ function renderPickerRanks(){
     const used=getUsedCards();
     let currentCard=null;
     if(pickerTarget){
-        const {type,id,index}=pickerTarget;
-        if(type==='live')       currentCard=liveCards[index];
-        else if(type==='player') currentCard=players.find(p=>p.id===id)?.cards[index]??null;
-        else                    currentCard=communityCards[index];
+        const {type,index}=pickerTarget;
+        currentCard=type==='live'?liveCards[index]:communityCards[index];
     }
     document.getElementById('picker-ranks').innerHTML=RANKS.map((rank,r)=>{
         const card=r*4+pickerSuit;
@@ -896,23 +834,10 @@ function potTableHtml(rows, finalPot){
     </div>`;
 }
 
-// ============================================================
-// Mode Switching
-// ============================================================
-function setMode(mode){
-    currentMode=mode;
-    if(mode==='live'){ liveStep=1; resetFlowState(); } // 切回實戰模式＝回設定頁，牌局進度一併重置
-    document.querySelectorAll('.mode-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.mode===mode));
-    document.getElementById('live-section-wrap').style.display=mode==='live'?'':'none';
-    document.getElementById('analysis-section-wrap').style.display=mode==='analysis'?'':'none';
-    clearResults();
-    if(mode==='live') renderLiveMode();
-}
 function clearResults(){
     document.getElementById('results-footer').style.display='none';
     document.getElementById('error-msg').style.display='none';
     const lr=document.getElementById('live-result'); if(lr) lr.innerHTML='';
-    document.querySelectorAll('.player-result').forEach(el=>el.innerHTML='');
 }
 
 // ============================================================
@@ -941,7 +866,6 @@ function autoFillPositions(){
 // ============================================================
 // Event Handlers
 // ============================================================
-function onMyPosition(val){ myPosition=val; autoFillPositions(); renderLiveMode(); }
 function onBackToSetup(){ liveStep=1; renderLiveMode(); }
 // 依 userStages/opponents 目前的狀態同步行動按鈕高亮與金額欄位顯示
 function syncUserActionButtons(si){
@@ -1000,10 +924,6 @@ function onOppAmountClick(id,si){
     if(!opp||opp.stages[si].action!=='raise') return;
     openNumpad('opp',id,si,'raise');
 }
-function onOppPosition(id,val){
-    const opp=opponents.find(o=>o.id===id); if(!opp) return;
-    opp.position=val; refreshOpponentRange(opp);
-}
 function onRangeSelectChange(id,val){
     const opp=opponents.find(o=>o.id===id); if(!opp) return;
     opp.rangeKey=val; refreshOpponentRange(opp);
@@ -1021,15 +941,6 @@ function removeOpponent(id){
     autoFillPositions();
     renderLiveMode();
 }
-function addPlayer(){
-    if(players.length>=6) return;
-    players.push({ id:++pidCounter, cards:[null,null] }); renderPlayers();
-}
-function removePlayer(id){
-    if(players.length<=2) return;
-    players=players.filter(p=>p.id!==id); renderPlayers();
-}
-
 function openPicker(type,id,index){
     pickerTarget={type,id,index}; pickerSuit=0;
     document.querySelectorAll('.suit-btn').forEach(b=>b.classList.toggle('active',parseInt(b.dataset.suit)===0));
@@ -1037,20 +948,19 @@ function openPicker(type,id,index){
     document.getElementById('card-picker').classList.add('open');
 }
 function selectCard(card){
-    const {type,id,index}=pickerTarget;
-    if(type==='live')        liveCards[index]=card;
-    else if(type==='player'){ const p=players.find(p=>p.id===id); if(p) p.cards[index]=card; }
-    else                     communityCards[index]=card;
+    const {type,index}=pickerTarget;
+    if(type==='live') liveCards[index]=card;
+    else              communityCards[index]=card;
     closePicker();
-    if(currentMode==='live') renderLiveMode(); else renderPlayers();
+    renderLiveMode();
     renderCommunity();
     // After both hole cards selected: start flow then calculate
-    if(currentMode==='live' && type==='live' && liveCards[0]!==null && liveCards[1]!==null){
+    if(type==='live' && liveCards[0]!==null && liveCards[1]!==null){
         if(flowStage===-1) startFlow();
         doCalculateLive();
     }
     // Auto-calculate and auto-advance when community cards are complete
-    if(currentMode==='live' && type==='community' && flowPendingCommunity){
+    if(type==='community' && flowPendingCommunity){
         const NEEDED={flop:[0,1,2],turn:[3],river:[4]};
         const idxs=NEEDED[flowPendingCommunity];
         if(idxs && idxs.every(i=>communityCards[i]!==null)){
@@ -1061,16 +971,15 @@ function selectCard(card){
 }
 function clearCard(){
     if(!pickerTarget) return;
-    const {type,id,index}=pickerTarget;
-    if(type==='live')        liveCards[index]=null;
-    else if(type==='player'){ const p=players.find(p=>p.id===id); if(p) p.cards[index]=null; }
-    else                     communityCards[index]=null;
+    const {type,index}=pickerTarget;
+    if(type==='live') liveCards[index]=null;
+    else              communityCards[index]=null;
     closePicker();
-    if(currentMode==='live') renderLiveMode(); else renderPlayers();
+    renderLiveMode();
     renderCommunity();
 }
 function closePicker(){
-    document.getElementById('card-picker').classList.remove('open');
+    document.getElementById('card-picker')?.classList.remove('open');
     pickerTarget=null;
 }
 function showError(msg){
@@ -1089,8 +998,8 @@ function validateCommunity(){
 function calculate(){
     document.getElementById('error-msg').style.display='none';
     // 設定頁的人數／位置尚未定型，不允許計算，避免用非法位置組合算出錯誤底池
-    if(currentMode==='live'&&liveStep===1){ showError('請先完成設定，按「下一步」進入牌局！'); return; }
-    if(currentMode==='live') doCalculateLive(); else doCalculateAnalysis();
+    if(liveStep===1){ showError('請先完成設定，按「下一步」進入牌局！'); return; }
+    doCalculateLive();
 }
 
 function doCalculateLive(){
@@ -1137,31 +1046,6 @@ function doCalculateLive(){
     },10);
 }
 
-function doCalculateAnalysis(){
-    if(players.length<2){ showError('請至少新增 2 位玩家！'); return; }
-    for(const p of players) if(p.cards[0]===null||p.cards[1]===null){ showError('請為所有玩家各選擇兩張手牌！'); return; }
-    const known=validateCommunity(); if(known===null) return;
-    setCalculatingState(true);
-    setTimeout(()=>{
-        try {
-            const {method,results}=calculateEquityAnalysis(players.map(p=>p.cards),known);
-            players.forEach((player,idx)=>{
-                const el=document.getElementById(`result-${player.id}`); if(!el) return;
-                const r=results[idx];
-                el.innerHTML=`
-                    <div class="result-bar-wrap"><div class="result-bar" style="width:${Math.max(r.win,1).toFixed(1)}%"></div></div>
-                    <div class="result-numbers">
-                        <span class="result-win">勝率 <strong>${r.win.toFixed(1)}%</strong></span>
-                        <span class="result-tie">平局 ${r.tie.toFixed(1)}%</span>
-                    </div>`;
-            });
-            document.getElementById('method-note').textContent=`計算方式：${method}`;
-            document.getElementById('results-footer').style.display='';
-        } catch(e){ showError('計算錯誤：'+e.message); }
-        finally { setCalculatingState(false); }
-    },10);
-}
-
 function setCalculatingState(on){
     const btn=document.getElementById('calculate-btn');
     btn.textContent=on?'計算中...':'計算勝率';
@@ -1180,7 +1064,9 @@ function rotatePosition(){
     if(!order) return;
     const myIdx=order.indexOf(myPosition);
     if(myIdx===-1) return;
-    myPosition=order[(myIdx+1)%order.length];
+    // 莊家鈕每手順時針移一位 → 自己的位置在桌序清單中往前移一格
+    // （SB→BTN、BTN→CO、BB→SB、UTG→BB），不是往後移
+    myPosition=order[(myIdx-1+order.length)%order.length];
     autoFillPositions();
 }
 function newHand(){
@@ -1201,13 +1087,12 @@ function resetAll(){
     liveCards=[null,null]; myPosition='BTN'; bigBlind=20;
     userStages=STAGE_NAMES.map(()=>({action:null,amount:''}));
     opponents=[]; oppIdCtr=0;
-    players=[]; communityCards=[null,null,null,null,null]; pidCounter=0;
+    communityCards=[null,null,null,null,null];
     liveStep=1;
     resetFlowState();
     clearResults();
     addOpponent();
-    if(currentMode==='analysis'){ addPlayer(); addPlayer(); renderPlayers(); }
-    else renderLiveMode();
+    renderLiveMode();
     renderCommunity();
 }
 
@@ -1215,11 +1100,9 @@ function resetAll(){
 // Initialization
 // ============================================================
 document.addEventListener('DOMContentLoaded',()=>{
-    document.querySelectorAll('.mode-tab').forEach(btn=>btn.addEventListener('click',()=>setMode(btn.dataset.mode)));
     addOpponent();
-    addPlayer(); addPlayer();
     renderCommunity();
-    setMode('live');
+    renderLiveMode();
 
     document.querySelectorAll('.suit-btn').forEach(btn=>{
         btn.addEventListener('click',()=>{
@@ -1229,7 +1112,6 @@ document.addEventListener('DOMContentLoaded',()=>{
         });
     });
     document.getElementById('calculate-btn').addEventListener('click',calculate);
-    document.getElementById('add-player-btn').addEventListener('click',addPlayer);
     document.getElementById('reset-btn-top').addEventListener('click',resetAll);
     document.querySelector('.btn-clear').addEventListener('click',clearCard);
     document.querySelector('.btn-cancel').addEventListener('click',closePicker);

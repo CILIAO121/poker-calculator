@@ -696,14 +696,52 @@ describe('Heads-up 流程與 DOM 副作用', () => {
         assert.strictEqual(p.run('pickerTarget===null'), true);
     });
 
-    test('切到分析模式再切回實戰模式，流程狀態歸零（M1 回歸）', () => {
+    test('設定頁變更人數時流程狀態歸零，避免隊列殘留指向已移除的對手', () => {
         const p = setupHU();
-        p.run("onUserAction(0,'call')");
-        p.run("setMode('analysis')");
-        p.run("setMode('live')");
-        assert.strictEqual(p.get('flowStage'), -1);
+        p.run("onUserAction(0,'call')");    // 牌局進行中（流程指向對手1）
+        p.run('onSetupPlayers(4)');          // 改成 4 人桌
+        assert.strictEqual(p.get('flowStage'), -1, '變更人數應重置流程');
         assert.strictEqual(p.get('flowCurrentKey'), null);
-        assert.strictEqual(p.get('liveStep'), 1, '切回實戰模式應回到設定頁');
+        assert.strictEqual(plain(p.get('opponents')).length, 3);
+    });
+
+    test('設定頁變更自己的位置時流程狀態歸零（這手作廢）', () => {
+        const p = setupHU();
+        p.run("onUserAction(0,'call')");     // 牌局進行中
+        p.run("onSetupPosition('BB')");      // 中途改位置
+        assert.strictEqual(p.get('flowStage'), -1, '變更位置應重置流程');
+        assert.strictEqual(p.get('myPosition'), 'BB');
+        // 點同一個位置不應誤殺牌局
+        const p2 = setupHU();
+        p2.run("onUserAction(0,'call')");
+        p2.run("onSetupPosition('BTN')");    // 位置未變
+        assert.strictEqual(p2.get('flowStage'), 0, '相同位置不應重置流程');
+    });
+
+    test('新的一手：位置依莊家鈕順時針移動輪轉（SB→BTN、BTN→CO、BB→SB）', () => {
+        // 6 人桌：桌序 [UTG, HJ, CO, BTN, SB, BB]
+        const p = loadPoker();
+        p.set('bigBlind', 20);
+        p.set('liveStep', 2);
+        p.set('opponents', [1, 2, 3, 4, 5].map(i => (
+            { id: i, position: 'unknown', rangeKey: 'auto', stages: stages(null, null, null, null) }
+        )));
+        const next = (pos) => { p.set('myPosition', pos); p.run('rotatePosition()'); return p.get('myPosition'); };
+        assert.strictEqual(next('SB'), 'BTN', '這手 SB → 下一手 BTN');
+        assert.strictEqual(next('BTN'), 'CO', '這手 BTN → 下一手 CO');
+        assert.strictEqual(next('BB'), 'SB', '這手 BB → 下一手 SB');
+        assert.strictEqual(next('UTG'), 'BB', '這手 UTG → 下一手 BB（繞一圈）');
+    });
+
+    test('新的一手：Heads-up 位置在 BTN 與 BB 之間交替，且對手位置同步重排', () => {
+        const p = setupHU();
+        p.set('myPosition', 'BTN');
+        p.run('rotatePosition()');
+        assert.strictEqual(p.get('myPosition'), 'BB');
+        assert.strictEqual(plain(p.get('opponents'))[0].position, 'BTN', '對手位置應同步輪轉');
+        p.run('rotatePosition()');
+        assert.strictEqual(p.get('myPosition'), 'BTN');
+        assert.strictEqual(plain(p.get('opponents'))[0].position, 'BB');
     });
 
     test('自動捲動：輪到自己時捲動一次，同回合內重繪不重複捲動', () => {

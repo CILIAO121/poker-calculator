@@ -22,20 +22,14 @@ button:active:not(:disabled){opacity:.72;transform:scale(.96);}
 h1{text-align:center;font-size:1.6rem;font-weight:700;letter-spacing:.04em;color:#f0d060;margin-bottom:20px;text-shadow:0 1px 6px rgba(0,0,0,.6);}
 
 /* ============================================================
-   Top Row (mode tabs + reset)
+   頂列（說明文字 + 重置鈕）
    ============================================================ */
 .top-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
 .btn-reset-top{flex-shrink:0;padding:8px 14px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.4);border:1px solid rgba(255,255,255,.12);border-radius:8px;font-size:.8rem;cursor:pointer;transition:all .15s;white-space:nowrap;}
 .btn-reset-top:hover{background:rgba(255,80,80,.12);color:#ff8080;border-color:rgba(255,80,80,.35);}
 
-/* ============================================================
-   Mode Tabs
-   ============================================================ */
-.mode-tabs{flex:1;display:flex;background:rgba(255,255,255,.06);border-radius:10px;padding:4px;gap:4px;}
-.mode-tab{flex:1;padding:10px;border:none;border-radius:7px;background:transparent;color:#888;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .18s;letter-spacing:.02em;}
-.mode-tab:hover{color:#ccc;}
-.mode-tab.active{background:#2a4a2a;color:#f0d060;box-shadow:0 2px 8px rgba(0,0,0,.3);}
-.mode-desc{font-size:.74rem;color:rgba(255,255,255,.28);text-align:center;margin-bottom:20px;}
+/* 頂列內的 App 說明文字：占滿左側、垂直置中，與重置鈕同列 */
+.app-desc{flex:1;font-size:.74rem;color:rgba(255,255,255,.28);text-align:left;}
 
 /* ============================================================
    Section Title
@@ -68,14 +62,7 @@ h1{text-align:center;font-size:1.6rem;font-weight:700;letter-spacing:.04em;color
    ============================================================ */
 .my-hand-row{display:flex;gap:18px;align-items:flex-start;margin-bottom:20px;}
 .my-hand-left{flex:1;}
-.my-hand-right{flex-shrink:0;}
 .my-cards{display:flex;gap:10px;}
-
-/* ============================================================
-   Position Select
-   ============================================================ */
-.pos-select{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:6px;color:#ddd;padding:6px 10px;font-size:1rem;cursor:pointer;min-width:80px;}
-.pos-select:focus{outline:none;border-color:rgba(240,208,96,.4);}
 
 /* ============================================================
    Stages Grid (4 columns)
@@ -172,22 +159,6 @@ h1{text-align:center;font-size:1.6rem;font-weight:700;letter-spacing:.04em;color
 .pot-final{text-align:right;font-size:.88rem;color:#ccc;margin-top:4px;}
 .pot-final strong{color:#f0d060;font-size:1rem;}
 
-/* ============================================================
-   Analysis Mode — Players
-   ============================================================ */
-#analysis-section-wrap{margin-bottom:0;}
-#players-section{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;}
-.player-row{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;}
-.player-label{font-size:.8rem;color:#999;width:44px;flex-shrink:0;}
-.player-cards{display:flex;gap:8px;flex-shrink:0;}
-.player-result{flex:1;min-width:0;}
-.result-bar-wrap{background:rgba(255,255,255,.08);border-radius:4px;height:6px;margin-bottom:5px;overflow:hidden;}
-.result-bar{height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);border-radius:4px;transition:width .4s ease;max-width:100%;}
-.result-numbers{display:flex;gap:10px;font-size:.8rem;color:#999;}
-.result-win strong{font-size:.95rem;color:#7ddf7d;}
-.btn-remove-placeholder{width:28px;flex-shrink:0;}
-.btn-remove{background:none;border:1px solid rgba(255,100,100,.3);color:rgba(255,100,100,.5);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:.75rem;flex-shrink:0;transition:all .15s;}
-.btn-remove:hover{background:rgba(255,100,100,.12);color:#ff6464;border-color:#ff6464;}
 
 /* ============================================================
    Community Cards
@@ -204,8 +175,6 @@ h1{text-align:center;font-size:1.6rem;font-weight:700;letter-spacing:.04em;color
 .btn-primary{width:100%;padding:14px;background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff;border:none;border-radius:10px;font-size:1rem;font-weight:600;cursor:pointer;letter-spacing:.04em;transition:opacity .15s,transform .1s;margin-bottom:12px;}
 .btn-primary:hover:not(:disabled){opacity:.9;transform:translateY(-1px);}
 .btn-primary:disabled{opacity:.45;cursor:not-allowed;}
-.btn-secondary{background:rgba(255,255,255,.07);color:#bbb;border:1px solid rgba(255,255,255,.13);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;transition:all .15s;margin-bottom:18px;}
-.btn-secondary:hover{background:rgba(255,255,255,.11);color:#fff;}
 .btn-reset{background:none;color:rgba(255,255,255,.25);border:none;font-size:.76rem;cursor:pointer;padding:4px 8px;transition:color .15s;}
 .btn-reset:hover{color:rgba(255,255,255,.55);}
 

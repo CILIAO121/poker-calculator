@@ -16,6 +16,9 @@ const POSITION_SETS = {
     7: ['UTG','MP','HJ','CO','BTN','SB','BB'],
     8: ['UTG','UTG+1','MP','HJ','CO','BTN','SB','BB'],
 };
+// 各輪公牌對應的牌位索引（0-2＝Flop、3＝Turn、4＝River），
+// 「捲動判斷」與「自動進下一輪判斷」共用同一份，兩者不一致會造成卡住
+const COMMUNITY_SLOTS = { flop:[0,1,2], turn:[3], river:[4] };
 const ACTION_OPTS = [
     { value:'fold',  label:'棄牌' },
     { value:'check', label:'過牌' },
@@ -487,6 +490,20 @@ function legalActions(key){
         : {fold:true,check:true,call:false,raise:true};
 }
 
+// 平滑捲動到流程目標。iOS Safari 在點擊當下發動的平滑捲動，常被同一輪的
+// 重新渲染或緊接著的勝率計算（主執行緒凍結）取消——延遲後再補捲一次保險；
+// 補捲的計時器會排在計算之後執行，保證最終停在正確位置。
+// stillValid：補捲前檢查目標是否仍有效（快速連點換人時，過時的補捲直接放棄，
+// 避免畫面先跳回上一位再修正）
+function scrollFlowTarget(el, stillValid){
+    if(!el) return;
+    el.scrollIntoView({behavior:'smooth',block:'center'});
+    setTimeout(()=>{
+        if(stillValid && !stillValid()) return;
+        el.scrollIntoView({behavior:'smooth',block:'center'});
+    },200);
+}
+
 function updateFlowHighlight(){
     // User block
     const ub=document.getElementById('flow-user');
@@ -495,7 +512,7 @@ function updateFlowHighlight(){
         ub.classList.toggle('flow-folded', flowFolded.has('user'));
         ub.classList.toggle('flow-waiting', flowCurrentKey!==null&&flowCurrentKey!=='user'&&!flowFolded.has('user'));
         if(flowCurrentKey==='user'&&flowCurrentKey!==lastScrolledKey){
-            ub.scrollIntoView({behavior:'smooth',block:'center'});
+            scrollFlowTarget(ub, ()=>flowCurrentKey==='user');
         }
     }
     // Opponents
@@ -507,7 +524,7 @@ function updateFlowHighlight(){
             el.classList.toggle('flow-folded', flowFolded.has(key));
             el.classList.toggle('flow-waiting', flowCurrentKey!==null&&flowCurrentKey!==key&&!flowFolded.has(key));
             if(flowCurrentKey===key&&flowCurrentKey!==lastScrolledKey){
-                el.scrollIntoView({behavior:'smooth',block:'center'});
+                scrollFlowTarget(el, ()=>flowCurrentKey===key);
             }
         }
     });
@@ -544,7 +561,10 @@ function updateFlowHighlight(){
         const LABELS={flop:'Flop（3 張）',turn:'Turn（1 張）',river:'River（1 張）'};
         ind.innerHTML=`<span>請選擇公牌 · ${LABELS[flowPendingCommunity]}</span><button class="btn-continue-round" onclick="onContinueRound()">繼續下一輪 →</button>`;
         ind.className='flow-indicator flow-community-pick';
-        document.querySelector('.community-section')?.scrollIntoView({behavior:'smooth',block:'center'});
+        // 公牌已選滿（即將自動進入下一輪）就不再捲向公牌區，避免與「捲到行動者」互相競爭
+        if(!COMMUNITY_SLOTS[flowPendingCommunity].every(i=>communityCards[i]!==null)){
+            scrollFlowTarget(document.querySelector('.community-section'), ()=>!!flowPendingCommunity);
+        }
         return;
     }
     if(flowStage<0||flowStage>=4||!flowCurrentKey){
@@ -961,8 +981,7 @@ function selectCard(card){
     }
     // Auto-calculate and auto-advance when community cards are complete
     if(type==='community' && flowPendingCommunity){
-        const NEEDED={flop:[0,1,2],turn:[3],river:[4]};
-        const idxs=NEEDED[flowPendingCommunity];
+        const idxs=COMMUNITY_SLOTS[flowPendingCommunity];
         if(idxs && idxs.every(i=>communityCards[i]!==null)){
             doCalculateLive();
             onContinueRound();

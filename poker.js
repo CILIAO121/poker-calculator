@@ -147,13 +147,49 @@ function getOpponentRange(position, preflopBet, bb){
     return 'random';
 }
 
+// 對手有效範圍的單一事實來源：勝率計算、對手列渲染、範圍徽章刷新三處共用，
+// 避免同一判斷邏輯多份複製、日後修改時彼此不一致
+function resolveOpponentRange(opp){
+    if(opp.rangeKey!=='auto') return opp.rangeKey;
+    const pfAction=opp.stages[0].action;
+    const pfAmt=pfAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
+    return (pfAction==='raise'&&pfAmt>0) ? getOpponentRange(opp.position,pfAmt,bigBlind) : 'random';
+}
+
 // ============================================================
 // Equity Calculation
 // ============================================================
-function pickRandom(arr,n){
-    const a=arr.slice();
-    for(let i=0;i<n;i++){ const j=i+Math.floor(Math.random()*(a.length-i)); const tmp=a[i];a[i]=a[j];a[j]=tmp; }
-    return a.slice(0,n);
+// 亂數來源：預設 Math.random；setRandomSeed(n) 可注入固定種子（mulberry32），
+// 讓蒙地卡羅模擬結果可完全重現（統計測試用）。傳 null／undefined 恢復預設。
+let randomFn=Math.random;
+function setRandomSeed(seed){
+    if(seed===null||seed===undefined){ randomFn=Math.random; return; }
+    let a=seed>>>0;
+    randomFn=function(){
+        a=(a+0x6D2B79F5)|0;
+        let t=Math.imul(a^(a>>>15),1|a);
+        t=(t+Math.imul(t^(t>>>7),61|t))^t;
+        return ((t^(t>>>14))>>>0)/4294967296;
+    };
+}
+
+// 從剩餘牌堆抽兩張相異且未被抽走的牌（拒絕取樣，分布等價於洗牌後取前兩張）
+function drawTwoFrom(deckBase,drawn){
+    let c1; do { c1=deckBase[(randomFn()*deckBase.length)|0]; } while(drawn.has(c1));
+    let c2; do { c2=deckBase[(randomFn()*deckBase.length)|0]; } while(c2===c1||drawn.has(c2));
+    return [c1,c2];
+}
+// 從範圍組合中抽一組不與已抽牌衝突的手牌：先拒絕取樣，衝突太多次再退回精確過濾。
+// 兩種路徑對「非衝突組合」都是均勻分布，結果等價；全衝突時回傳 null（範圍衝突）
+function drawComboFrom(combos,drawn){
+    if(combos.length===0) return null;
+    if(drawn.size===0) return combos[(randomFn()*combos.length)|0];
+    for(let t=0;t<30;t++){
+        const cand=combos[(randomFn()*combos.length)|0];
+        if(!drawn.has(cand[0])&&!drawn.has(cand[1])) return cand;
+    }
+    const ok=combos.filter(([c1,c2])=>!drawn.has(c1)&&!drawn.has(c2));
+    return ok.length ? ok[(randomFn()*ok.length)|0] : null;
 }
 function runOnce(playerHands,board){
     const scores=playerHands.map(hand=>bestScore([...hand,...board]));
@@ -164,40 +200,45 @@ function runOnce(playerHands,board){
     return { winners, winCount:winners.filter(Boolean).length };
 }
 
-// 實戰模式：對手依範圍隨機發牌
+// 實戰模式：對手依範圍隨機發牌。
+// 迭代不變的部分（每位對手的有效範圍、排除已知牌後的候選組合與剩餘牌堆）
+// 在迴圈外先算好，迴圈內只做抽樣與比牌，避免每次迭代重建整副牌、重過濾範圍組合
 function calculateEquityLive(myHand, opponents, communityCards, iterations=10000){
     const usedBase=new Set([...myHand,...communityCards]);
     const need=5-communityCards.length;
+    const deckBase=fullDeck().filter(c=>!usedBase.has(c));
+    // 每位對手的抽樣計畫：null 代表任意兩張（random 範圍），否則為排除已知牌後的組合清單
+    const oppPlans=opponents.map(opp=>{
+        const range=resolveOpponentRange(opp);
+        return range==='random'
+            ? null
+            : RANGE_COMBOS[range].filter(([c1,c2])=>!usedBase.has(c1)&&!usedBase.has(c2));
+    });
     let wins=0, ties=0, totalRuns=0;
     for(let iter=0;iter<iterations;iter++){
-        const usedNow=new Set(usedBase);
+        const drawn=new Set(); // 本次迭代已抽走的牌（已知牌已預先從候選中排除，不需重複記）
         const oppHands=[];
         let valid=true;
-        for(const opp of opponents){
-            const preflopAction=opp.stages[0].action;
-            const preflopAmt=preflopAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
-            const effectiveRange=opp.rangeKey==='auto'
-                ? (preflopAction==='raise'&&preflopAmt>0
-                    ? getOpponentRange(opp.position,preflopAmt,bigBlind)
-                    : 'random')
-                : opp.rangeKey;
+        for(const combos of oppPlans){
             let hand;
-            if(effectiveRange==='random'){
-                const avail=fullDeck().filter(c=>!usedNow.has(c));
-                if(avail.length<2){ valid=false; break; }
-                hand=pickRandom(avail,2);
+            if(combos===null){
+                if(deckBase.length-drawn.size<2){ valid=false; break; }
+                hand=drawTwoFrom(deckBase,drawn);
             } else {
-                const validCombos=RANGE_COMBOS[effectiveRange].filter(([c1,c2])=>!usedNow.has(c1)&&!usedNow.has(c2));
-                if(validCombos.length===0){ valid=false; break; }
-                hand=validCombos[Math.floor(Math.random()*validCombos.length)];
+                hand=drawComboFrom(combos,drawn);
+                if(hand===null){ valid=false; break; }
             }
-            hand.forEach(c=>usedNow.add(c));
+            drawn.add(hand[0]); drawn.add(hand[1]);
             oppHands.push(hand);
         }
         if(!valid) continue;
-        const avail=fullDeck().filter(c=>!usedNow.has(c));
-        if(avail.length<need) continue;
-        const board=[...communityCards,...pickRandom(avail,need)];
+        if(deckBase.length-drawn.size<need) continue;
+        const board=[...communityCards];
+        for(let k=0;k<need;k++){
+            let c;
+            do { c=deckBase[(randomFn()*deckBase.length)|0]; } while(drawn.has(c));
+            drawn.add(c); board.push(c);
+        }
         const {winners,winCount}=runOnce([myHand,...oppHands],board);
         if(winners[0]){ winCount===1?wins++:ties++; }
         totalRuns++;
@@ -737,9 +778,7 @@ function renderLiveMode(){
 function opponentRowHtml(opp, idx){
     const pfAction=opp.stages[0].action;
     const pfAmt=pfAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
-    const effectiveRange=opp.rangeKey==='auto'
-        ? (pfAction==='raise'&&pfAmt>0 ? getOpponentRange(opp.position,pfAmt,bigBlind) : 'random')
-        : opp.rangeKey;
+    const effectiveRange=resolveOpponentRange(opp);
     const xBB=pfAction==='raise'&&pfAmt>0&&parseFloat(bigBlind)>0
         ? (pfAmt/parseFloat(bigBlind)).toFixed(1)+'x BB'
         : {fold:'棄牌',check:'過牌',call:'跟注'}[pfAction]||'—';
@@ -790,9 +829,7 @@ function opponentRowHtml(opp, idx){
 function refreshOpponentRange(opp){
     const pfAction=opp.stages[0].action;
     const pfAmt=pfAction==='raise'?sanitizeAmount(opp.stages[0].amount):0;
-    const effectiveRange=opp.rangeKey==='auto'
-        ? (pfAction==='raise'&&pfAmt>0 ? getOpponentRange(opp.position,pfAmt,bigBlind) : 'random')
-        : opp.rangeKey;
+    const effectiveRange=resolveOpponentRange(opp);
     const xBB=pfAction==='raise'&&pfAmt>0&&parseFloat(bigBlind)>0
         ? (pfAmt/parseFloat(bigBlind)).toFixed(1)+'x BB'
         : {fold:'棄牌',check:'過牌',call:'跟注'}[pfAction]||'—';

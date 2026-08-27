@@ -755,3 +755,63 @@ describe('Heads-up 流程與 DOM 副作用', () => {
         assert.strictEqual(p.el('flow-user').scrollCount, 1);
     });
 });
+
+// ============================================================
+// 蒙地卡羅計算：種子化亂數與範圍解析（重構回歸測試）
+// ============================================================
+describe('蒙地卡羅計算：種子化亂數與範圍解析', () => {
+
+    test('setRandomSeed：同種子序列完全重現、不同種子不同、傳 null 恢復 Math.random', () => {
+        const p = loadPoker();
+        const draw5 = () => plain(p.run('[randomFn(),randomFn(),randomFn(),randomFn(),randomFn()]'));
+        p.call('setRandomSeed', 42);
+        const seq1 = draw5();
+        p.call('setRandomSeed', 42);
+        assert.deepStrictEqual(draw5(), seq1, '同種子必須產生完全相同的序列');
+        seq1.forEach(v => assert.ok(v >= 0 && v < 1, '亂數值須落在 [0,1)'));
+        p.call('setRandomSeed', 7);
+        assert.notDeepStrictEqual(draw5(), seq1, '不同種子應產生不同序列');
+        p.call('setRandomSeed', null);
+        assert.strictEqual(p.run('randomFn === Math.random'), true, '傳 null 應恢復預設 Math.random');
+    });
+
+    test('resolveOpponentRange：手動範圍原樣回傳，auto 依翻牌前加注倍數與位置推測', () => {
+        const p = loadPoker();   // 沙箱內 bigBlind 預設 20
+        const r = (rangeKey, pf) => p.call('resolveOpponentRange',
+            { id: 1, position: 'BTN', rangeKey, stages: stages(pf, null, null, null) });
+        assert.strictEqual(r('premium', null), 'premium', '手動指定的範圍不看行動');
+        assert.strictEqual(r('auto', 50), 'wide', 'auto + 2.5x BB 開牌 → 依 BTN 位置為 wide');
+        assert.strictEqual(r('auto', 400), 'premium', 'auto + 超過 15x BB → premium');
+        assert.strictEqual(r('auto', 'call'), 'random', 'auto + limp（跟注）→ random');
+        assert.strictEqual(r('auto', null), 'random', 'auto + 尚未行動 → random');
+        assert.strictEqual(p.call('resolveOpponentRange',
+            { id: 1, position: 'BTN', rangeKey: 'auto', stages: [{ action: 'raise', amount: 'abc' }] }),
+            'random', 'auto + 加注但金額無效 → random');
+    });
+
+    test('固定種子下 AA 對一位隨機範圍對手的翻牌前勝率落在理論區間，且結果可重現', () => {
+        const p = loadPoker();
+        const myHand = [C(12, 0), C(12, 1)];   // A♠ A♥
+        const opps = [{ id: 1, position: 'BB', rangeKey: 'random', stages: stages(null, null, null, null) }];
+        p.call('setRandomSeed', 12345);
+        const res = plain(p.call('calculateEquityLive', myHand, opps, [], 4000));
+        assert.ok(res.method.includes('蒙地卡羅') && res.method.includes('翻牌前'),
+            `method 應標註翻牌前的蒙地卡羅模擬，實得「${res.method}」`);
+        // AA 對任意兩張的理論勝率約 85%；4000 次模擬的 2 個標準誤約 ±1.1%
+        assert.ok(res.equity > 83.5 && res.equity < 87, `AA 翻牌前勝率應約 85%，實得 ${res.equity}`);
+        p.call('setRandomSeed', 12345);
+        const res2 = plain(p.call('calculateEquityLive', myHand, opps, [], 4000));
+        assert.deepStrictEqual(res2, res, '同種子重算必須得到完全相同的結果');
+    });
+
+    test('牌堆不足以發完所有對手與公牌時回傳「計算失敗（範圍衝突）」且不會卡死', () => {
+        const p = loadPoker();
+        // 24 位 random 範圍對手要抽 48 張，發完剩 2 張不足以補 5 張公牌，
+        // 每次迭代都會被張數守衛擋下（totalRuns=0），驗證拒絕取樣不會落入死迴圈
+        const opps = Array.from({ length: 24 }, (_, i) =>
+            ({ id: i + 1, position: 'unknown', rangeKey: 'random', stages: stages(null, null, null, null) }));
+        p.call('setRandomSeed', 1);
+        const res = plain(p.call('calculateEquityLive', [C(12, 0), C(12, 1)], opps, [], 50));
+        assert.deepStrictEqual(res, { win: 0, tie: 0, equity: 0, method: '計算失敗（範圍衝突）' });
+    });
+});

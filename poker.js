@@ -134,7 +134,8 @@ const RANGE_COMBOS={};
 for(const k of Object.keys(RANGE_SPECS)) RANGE_COMBOS[k]=buildRangeCombos(RANGE_SPECS[k]);
 
 const RANGE_LABEL={ random:'隨機（任意）', wide:'廣泛（~30%）', medium:'中等（~15%）', strong:'強牌（~7%）', premium:'超強（~4%）' };
-const RANGE_HANDS={ random:'任意兩張牌', wide:'AA-33 · AK-A7 · KQ-KT · QJ · JT · 98...', medium:'AA-55 · AK-ATs · AJ-AT · KQ-KJs · QJs · JTs · T9s', strong:'AA-99 · AKs/o · AQs/o · AJs · KQs/o · KJs · QJs', premium:'AA · KK · QQ · JJ · TT · AKs · AKo · AQs' };
+// 代表牌例文字必須與 RANGE_SPECS 的實際定義一致（曾因手寫落差誤導使用者）
+const RANGE_HANDS={ random:'任意兩張牌', wide:'AA-55 · AK-AT · A9s-A7s · KQ-KT · QJ · JT · T9 · 98s-76s...', medium:'AA-77 · AK-AJ · ATs · KQ-KJ · KTs · QJ · JTs · T9s', strong:'AA-88 · AKs/o · AQs/o · AJs · KQs/o · KJs · QJs', premium:'AA · KK · QQ · JJ · TT · AKs · AKo · AQs' };
 const RANGE_COLOR={ random:'#888', wide:'#7ab8f5', medium:'#82d982', strong:'#f0c060', premium:'#ff8a65' };
 
 function getOpponentRange(position, preflopBet, bb){

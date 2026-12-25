@@ -1,96 +1,852 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>德州撲克勝率計算器</title>
-    <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>籌碼結算計算機</title>
+<meta name="claude:search" content="多人牌局結算計算機，支援現金局（籌碼換現金）與錦標賽（買入組數、名次獎金、人頭獎金、deal）。輸入每位玩家的資料後算出輸贏，存成每天的歷史紀錄，可一場一結或多天一起結帳，結帳時填打折金額並列出誰該付錢給誰，還能依玩家查看累計統計與實收金額。適合手機使用的簡潔表單頁面，也可稱為德州撲克結帳、籌碼換算、牌局記帳工具。">
+<style>
+/* 版面：單欄、手機優先；上方分頁，結算頁可切換現金局與錦標賽 */
+:root{--bg:#f3f5f2;--card:#ffffff;--ink:#17211c;--muted:#5d6b63;--line:#d6dcd7;--accent:#0f6b4f;--accent-ink:#ffffff;--win:#0b7a45;--win-bg:#dff3e7;--lose:#b3261e;--lose-bg:#fbe4e2;--warn:#8a5a00;--warn-bg:#fdf0cf;
+--font:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111714;--card:#1a221e;--ink:#e8eee9;--muted:#9aa89f;--line:#2f3a34;--accent:#3fb98c;--accent-ink:#06231a;--win:#6fdc9f;--win-bg:#153826;--lose:#ff9a90;--lose-bg:#45201d;--warn:#f3c969;--warn-bg:#3d3113}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111714;--card:#1a221e;--ink:#e8eee9;--muted:#9aa89f;--line:#2f3a34;--accent:#3fb98c;--accent-ink:#06231a;--win:#6fdc9f;--win-bg:#153826;--lose:#ff9a90;--lose-bg:#45201d;--warn:#f3c969;--warn-bg:#3d3113}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;margin:0;text-wrap:balance}
+h2{font-size:15px;margin:0;color:var(--muted);font-weight:600;letter-spacing:.04em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0;flex:1}
+input,select,textarea{font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px}
+button:disabled{opacity:.5;cursor:not-allowed}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.view,.stack{display:flex;flex-direction:column;gap:16px}
+.sum{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:10px;align-items:flex-end}
+.note{font-size:14px;color:var(--muted);margin:0}
+.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.n{font-weight:600}.n.win{color:var(--win)}.n.lose{color:var(--lose)}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+td input{font-size:15px;padding:6px 8px;width:84px;text-align:right}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2>div{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted)}
+.grid2 .wide{grid-column:1/-1}
+.grid2 b{display:block;font-size:18px;color:var(--ink)}
+.check{font-size:14px;border-radius:8px;padding:8px 10px;margin:0}
+.check.ok{background:var(--win-bg);color:var(--win)}
+.check.bad{background:var(--warn-bg);color:var(--warn)}
+.pay{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.pay li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+.pay li:last-child{border-bottom:0}
+.pay b{white-space:nowrap}
+.seg{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:8px 6px;font-weight:600}
+.seg button[aria-selected="true"],.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.who{display:flex;flex-wrap:wrap;gap:6px}
+.who button{padding:6px 14px;border-radius:999px;font-size:14px}
+.who button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.pill{font-size:14px;font-weight:600;border-radius:999px;padding:3px 12px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.pill.win{background:var(--win-bg);color:var(--win)}
+.pill.lose{background:var(--lose-bg);color:var(--lose)}
+.tag{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
-    <div id="win-bar">
-        <div class="win-bar-left">
-            <span class="win-bar-label">勝率</span>
-            <span id="win-bar-pct">—</span>
-        </div>
-        <button class="btn-new-hand" onclick="newHand()">新的一手 ↺</button>
+<main>
+
+<header><h1>籌碼結算計算機</h1></header>
+
+<nav class="seg" role="tablist" aria-label="頁面">
+  <button type="button" role="tab" id="tab-calc" aria-selected="true">記分</button>
+  <button type="button" role="tab" id="tab-settle" aria-selected="false">結帳</button>
+  <button type="button" role="tab" id="tab-history" aria-selected="false">紀錄</button>
+  <button type="button" role="tab" id="tab-stats" aria-selected="false">統計</button>
+</nav>
+
+<div class="view" id="view-calc">
+
+  <div class="seg" role="group" aria-label="賽制">
+    <button type="button" id="mode-cash" aria-pressed="true">現金局</button>
+    <button type="button" id="mode-mtt" aria-pressed="false">錦標賽</button>
+  </div>
+
+  <section class="card sum" id="cash-settings" aria-labelledby="rate-h">
+    <h2 id="rate-h">兌換比例</h2>
+    <div class="row">
+      <label for="rate-cash">現金<input id="rate-cash" type="number" inputmode="decimal" min="0" step="any"></label>
+      <span style="padding-bottom:10px;color:var(--muted)">＝</span>
+      <label for="rate-chips">籌碼<input id="rate-chips" type="number" inputmode="decimal" min="0" step="any"></label>
     </div>
-    <div class="container">
-        <h1>♠ 德州撲克勝率計算器 ♠</h1>
+    <p class="note" id="rate-note"></p>
+  </section>
 
-        <!-- 頂列：說明 + 重置 -->
-        <div class="top-row">
-            <div class="app-desc">輸入自己手牌與對手行動，依位置＆下注推測範圍計算勝率</div>
-            <button id="reset-btn-top" class="btn-reset-top">重置</button>
-        </div>
-
-        <!-- 實戰模式 -->
-        <div id="live-section-wrap">
-            <div id="live-section"></div>
-            <div id="live-result"></div>
-        </div>
-
-        <!-- 公牌 (shared) -->
-        <div class="community-section">
-            <div class="section-title" style="margin-bottom:12px">公牌（選填）</div>
-            <div id="community-cards"></div>
-        </div>
-
-        <!-- Error -->
-        <div id="error-msg"></div>
-
-        <!-- Calculate -->
-        <button id="calculate-btn" class="btn-primary">計算勝率</button>
-
-        <!-- Results footer -->
-        <div id="results-footer" style="display:none">
-            <div id="method-note"></div>
-        </div>
+  <section class="card sum" id="mtt-settings" aria-labelledby="mtt-h" hidden>
+    <h2 id="mtt-h">錦標賽設定</h2>
+    <div class="row">
+      <label for="mtt-buyin">每組買入<input id="mtt-buyin" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label for="mtt-bounty">每顆人頭<input id="mtt-bounty" type="number" inputmode="decimal" min="0" step="any"></label>
     </div>
+    <label for="mtt-deal" style="flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink)">
+      <input id="mtt-deal" type="checkbox" style="width:20px;height:20px;flex:none">最後兩人 deal（第二名不算被收掉）
+    </label>
+  </section>
 
-    <!-- Card Picker Modal -->
-    <div id="card-picker">
-        <div class="picker-panel">
-            <div class="picker-title">選擇牌張</div>
-            <div class="suit-buttons">
-                <button class="suit-btn active" data-suit="0">♠</button>
-                <button class="suit-btn" data-suit="1">♥</button>
-                <button class="suit-btn" data-suit="2">♦</button>
-                <button class="suit-btn" data-suit="3">♣</button>
-            </div>
-            <div id="picker-ranks"></div>
-            <div class="picker-actions">
-                <button class="btn-picker-clear btn-clear">清除選牌</button>
-                <button class="btn-picker-cancel btn-cancel">取消</button>
-            </div>
-        </div>
+  <style>
+  .player{display:flex;flex-direction:column;gap:10px}
+  .p-top{display:flex;gap:8px;align-items:center}
+  .p-top input{font-weight:600}
+  .p-del{padding:8px 12px;color:var(--muted);flex:none}
+  .p-result{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1;min-width:0}
+  .step{display:flex;align-items:center;gap:6px}
+  .step button{width:46px;height:46px;padding:0;font-size:24px;line-height:1;flex:none;font-weight:600}
+  .step output{flex:1;text-align:center;font-size:22px;font-weight:600;color:var(--ink)}
+  .p-out{font-size:14px;color:var(--muted)}
+  .p-out b{font-size:18px;color:var(--ink);margin-left:4px}
+  </style>
+  <section class="sum" aria-labelledby="players-h">
+    <h2 id="players-h">玩家</h2>
+    <div class="sum" id="player-list"></div>
+    <div class="row">
+      <button class="primary" id="add-player" type="button" style="flex:1">＋ 新增玩家</button>
+      <button id="reset" type="button" style="flex:1">重新開局</button>
     </div>
+  </section>
 
-    <!-- Numpad overlay -->
-    <div id="numpad-overlay">
-        <div id="numpad-panel">
-            <div id="numpad-display">0</div>
-            <div id="numpad-hint"></div>
-            <div class="numpad-grid">
-                <button class="nk" onclick="numpadPress('7')">7</button>
-                <button class="nk" onclick="numpadPress('8')">8</button>
-                <button class="nk" onclick="numpadPress('9')">9</button>
-                <button class="nk" onclick="numpadPress('4')">4</button>
-                <button class="nk" onclick="numpadPress('5')">5</button>
-                <button class="nk" onclick="numpadPress('6')">6</button>
-                <button class="nk" onclick="numpadPress('1')">1</button>
-                <button class="nk" onclick="numpadPress('2')">2</button>
-                <button class="nk" onclick="numpadPress('3')">3</button>
-                <button class="nk nk-back" onclick="numpadBackspace()">⌫</button>
-                <button class="nk" onclick="numpadPress('0')">0</button>
-                <button class="nk nk-enter" onclick="numpadConfirm()">Enter</button>
-            </div>
-            <button class="nk nk-cancel" onclick="cancelNumpad()">取消</button>
-        </div>
+  <section class="card sum" id="prize-card" aria-labelledby="prize-h" hidden>
+    <h2 id="prize-h">獎金分配</h2>
+    <div class="row">
+      <label for="prize-1">第一名<input id="prize-1" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label for="prize-2">第二名<input id="prize-2" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label for="prize-3">第三名<input id="prize-3" type="number" inputmode="decimal" min="0" step="any"></label>
     </div>
+    <p class="note" id="prize-note"></p>
+    <div class="row">
+      <button id="prize-split" type="button" style="flex:1">第一、二名平分（deal）</button>
+      <button id="prize-auto" type="button" style="flex:1" hidden>照規則重算</button>
+    </div>
+  </section>
 
-    <script src="poker.js"></script>
+  <section class="card sum" aria-labelledby="sum-h">
+    <h2 id="sum-h">本場總結</h2>
+    <div class="grid2" id="sum-grid"></div>
+    <p class="check" id="check"></p>
+    <button id="copy" type="button">複製本場結果</button>
+    <textarea id="copy-out" readonly hidden aria-label="本場結果文字" style="font-size:14px;min-height:120px"></textarea>
+  </section>
+
+  <section class="card sum" aria-labelledby="save-h">
+    <h2 id="save-h">存入紀錄</h2>
+    <div class="row">
+      <label for="save-date">日期<input id="save-date" type="date"></label>
+      <button id="save-day" type="button" class="primary" style="flex:1" disabled>儲存這一場</button>
+    </div>
+    <p class="note" id="save-hint">資料填完、檢查通過後才能儲存。打折和「誰付給誰」在「結帳」分頁處理。</p>
+    <p class="note" id="save-msg" hidden></p>
+  </section>
+</div>
+
+<div class="view" id="view-settle" hidden>
+  <section class="card sum" aria-labelledby="open-h">
+    <h2 id="open-h">未結帳</h2>
+    <p class="note" id="settle-none">目前沒有未結帳的場次。在「記分」頁存入場次後，會累積在這裡。</p>
+    <div class="sum" id="settle-open" hidden></div>
+  </section>
+  <section class="card sum" aria-labelledby="closed-h">
+    <h2 id="closed-h">結帳紀錄</h2>
+    <p class="note" id="closed-none">還沒有結帳紀錄。</p>
+    <div class="sum" id="settle-closed"></div>
+  </section>
+</div>
+
+<div class="view" id="view-history" hidden>
+  <style>
+  .game{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .game summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .game[open] summary{margin-bottom:6px}
+  .danger{font-size:14px;color:var(--lose);padding:6px 10px;margin-top:6px}
+  </style>
+  <section class="card sum" aria-labelledby="hist-h">
+    <h2 id="hist-h">場次紀錄</h2>
+    <p class="note" id="hist-empty">還沒有紀錄。在「記分」頁算完後，按「儲存這一場」。</p>
+    <div class="who" id="who-history" hidden></div>
+    <label for="month-history" id="month-history-wrap" hidden>月份<select id="month-history"></select></label>
+    <div class="tbl-wrap" id="hist-person" hidden><table>
+      <thead><tr><th>日期</th><th>賽制</th><th>明細</th><th>輸贏</th><th>狀態</th></tr></thead>
+      <tbody id="hist-person-rows"></tbody>
+    </table></div>
+  </section>
+  <div class="stack" id="hist-days"></div>
+  <section class="card sum" aria-labelledby="bk-h">
+    <h2 id="bk-h">備份</h2>
+    <p class="note">紀錄只存在這支手機的這個瀏覽器裡，清除瀏覽器資料就會消失。建議定期複製備份；換手機時用「匯入備份」搬過去。</p>
+    <div class="row">
+      <button id="bk-copy" type="button" style="flex:1">複製備份文字</button>
+      <button id="bk-import" type="button" style="flex:1">匯入備份</button>
+    </div>
+    <textarea id="bk-text" hidden aria-label="備份文字" placeholder="把備份文字貼在這裡" style="font-size:14px;min-height:120px"></textarea>
+    <p class="note" id="bk-msg" hidden></p>
+  </section>
+</div>
+
+<div class="view" id="view-stats" hidden>
+  <section class="card sum" aria-labelledby="st-h">
+    <h2 id="st-h">累計統計</h2>
+    <p class="note" id="stats-empty">還沒有紀錄，存入第一筆後這裡會顯示統計。</p>
+    <div class="sum" id="stats-body" hidden>
+      <div class="who" id="who-stats"></div>
+      <label for="month-stats">月份<select id="month-stats"></select></label>
+      <div class="grid2" id="stats-tiles"></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr id="stats-head"></tr></thead>
+        <tbody id="stats-rows"></tbody>
+      </table></div>
+    </div>
+  </section>
+  <section class="card sum" id="daily-card" aria-labelledby="daily-h" hidden>
+    <h2 id="daily-h">每日輸贏（折扣前）</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr id="daily-head"></tr></thead>
+      <tbody id="daily-rows"></tbody>
+    </table></div>
+  </section>
+  <section class="card sum" id="monthly-card" aria-labelledby="monthly-h" hidden>
+    <h2 id="monthly-h">每月統計</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr id="monthly-head"></tr></thead>
+      <tbody id="monthly-rows"></tbody>
+    </table></div>
+  </section>
+</div>
+
+</main>
+<script>
+(function(){
+  var KEY='chip-settle-v1',HKEY='chip-settle-history-v1',DKEY='chip-settle-days-v1',WKEY='chip-settle-who';
+  var NAMES=['展','達哥','竹','老狗','麥克'];
+
+  /* ---------- helpers ---------- */
+  function $(id){return document.getElementById(id)}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function num(v){var n=parseFloat(v);return isFinite(n)?n:0}
+  function fmt(n){return (Math.round(n*100)/100).toLocaleString('zh-TW',{maximumFractionDigits:2})}
+  function signed(n){return (n>0?'+':n<0?'−':'')+fmt(Math.abs(n))}
+  function cents(n){return Math.round(n*100)}
+  function netCls(n){var c=cents(n);return c>0?' win':c<0?' lose':''}
+  function netEl(n,tag){n=num(n);return el(tag||'span','n'+netCls(n),cents(n)===0?'0':signed(n))}
+  function pad(n){return (n<10?'0':'')+n}
+  function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+  function load(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+  function store(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+  function blank(v){return v===''||v==null}
+  function copyText(txt,btn,done,area){
+    function fb(){area.hidden=false;area.value=txt;area.focus();area.select();btn.textContent='請長按文字全選複製'}
+    try{navigator.clipboard.writeText(txt).then(function(){var o=btn.textContent;btn.textContent=done;setTimeout(function(){btn.textContent=o},1500)},fb)}catch(e){fb()}
+  }
+  function settle(rows){
+    var debt=[],cred=[];
+    rows.forEach(function(r){var c=cents(r.net);if(c<0)debt.push({n:r.name,v:-c});else if(c>0)cred.push({n:r.name,v:c})});
+    debt.sort(function(a,b){return b.v-a.v});cred.sort(function(a,b){return b.v-a.v});
+    var out=[],i=0,j=0;
+    while(i<debt.length&&j<cred.length){
+      var m=Math.min(debt[i].v,cred[j].v);out.push({from:debt[i].n,to:cred[j].n,amt:m/100});
+      debt[i].v-=m;cred[j].v-=m;if(!debt[i].v)i++;if(!cred[j].v)j++;
+    }
+    return out;
+  }
+
+  /* ---------- state ---------- */
+  function newPlayer(id,name,cash){return {id:id,name:name,buy:cash,end:'',entries:1,rank:'',kos:''}}
+  var state=load(KEY);
+  if(!state||!Array.isArray(state.players)||state.sample){
+    state={cash:300,chips:3000,players:NAMES.map(function(n,i){return newPlayer(i+1,n,300)})};
+  }
+  if(state.mode!=='mtt')state.mode='cash';
+  if(state.buyin==null)state.buyin=200;
+  if(state.bounty==null)state.bounty=50;
+  state.deal=!!state.deal;state.manual=!!state.manual;
+  if(!Array.isArray(state.pz)||state.pz.length!==3)state.pz=[0,0,0];
+  state.players.forEach(function(p){if(blank(p.entries))p.entries=1;if(p.rank==null)p.rank='';if(p.kos==null)p.kos=''});
+  var nextId=state.players.reduce(function(m,p){return Math.max(m,p.id)},0)+1;
+
+  var SKEY='chip-settle-settles-v1',FKEY='chip-settle-draft-v1';
+  var hist=load(HKEY);if(!Array.isArray(hist))hist=[];
+  var settles=load(SKEY);if(!Array.isArray(settles))settles=[];
+  settles=settles.filter(function(s){return s&&Array.isArray(s.gameIds)});
+  var draft=load(FKEY);if(!draft||typeof draft!=='object'||Array.isArray(draft))draft={};
+  var who=null;try{who=localStorage.getItem(WKEY)}catch(e){}
+  function saveHist(){return store(HKEY,hist)}
+  function saveSettles(){return store(SKEY,settles)}
+  function settledIds(){var s=Object.create(null);settles.forEach(function(x){x.gameIds.forEach(function(id){s[id]=x})});return s}
+  /* 舊版資料：每場折扣 → 當日折扣 → 有折扣的日期各轉成一筆結帳 */
+  function migrate(days){
+    days=days&&typeof days==='object'&&!Array.isArray(days)?days:{};
+    var changed=false;
+    hist.forEach(function(r){if(!Array.isArray(r.players))r.players=[];r.players.forEach(function(p){
+      var d=num(p.disc);
+      if(d>0){var day=days[r.date]||(days[r.date]={});day[p.name]=num(day[p.name])+d}
+      if('disc' in p){delete p.disc;changed=true}
+    })});
+    var sid=settledIds();
+    Object.keys(days).forEach(function(dt){
+      var day=days[dt];if(!day||typeof day!=='object')return;
+      var disc={};Object.keys(day).forEach(function(n){if(num(day[n])>0)disc[n]=num(day[n])});
+      var ids=hist.filter(function(r){return r.date===dt&&!sid[r.id]}).map(function(r){return r.id});
+      if(!Object.keys(disc).length||!ids.length)return;
+      settles.push({id:'d'+dt,from:dt,to:dt,disc:disc,gameIds:ids});changed=true;
+    });
+    if(changed){saveHist();saveSettles()}
+  }
+  migrate(load(DKEY));
+  try{localStorage.removeItem(DKEY)}catch(e){}
+
+  function pname(p,i){return (p.name||'').trim()||('玩家'+(i+1))}
+  function typeName(r){return r.type==='mtt'?'錦標賽':'現金局'}
+
+  /* ---------- 結算頁 ---------- */
+  function numField(labelText,id,value,placeholder,onInput){
+    var l=el('label',null,labelText);l.htmlFor=id;
+    var i=el('input');i.id=id;i.type='number';i.inputMode='decimal';i.min='0';i.step='any';
+    if(placeholder)i.placeholder=placeholder;
+    i.value=blank(value)?'':value;
+    i.addEventListener('input',function(){onInput(i.value===''?'':num(i.value));calc()});
+    l.appendChild(i);return l;
+  }
+  function stepField(labelText,id,get,set,min){
+    var box=el('div','field'),lab=el('span',null,labelText),row=el('div','step');
+    row.setAttribute('role','group');row.setAttribute('aria-label',labelText);
+    var minus=el('button',null,'−'),out=el('output'),plus=el('button',null,'＋');
+    minus.type='button';plus.type='button';minus.id=id+'-minus';plus.id=id+'-plus';out.id=id;
+    minus.setAttribute('aria-label',labelText+'減 1');plus.setAttribute('aria-label',labelText+'加 1');
+    function cur(){return Math.max(min,Math.round(num(get()))||0)}
+    function show(){var v=cur();out.textContent=v;minus.disabled=v<=min}
+    minus.addEventListener('click',function(){set(Math.max(min,cur()-1));show();calc()});
+    plus.addEventListener('click',function(){set(cur()+1);show();calc()});
+    show();row.appendChild(minus);row.appendChild(out);row.appendChild(plus);
+    box.appendChild(lab);box.appendChild(row);return box;
+  }
+  function renderPlayers(){
+    var list=$('player-list');list.textContent='';
+    var mtt=state.mode==='mtt';
+    state.players.forEach(function(p,idx){
+      var card=el('div','card player');
+      var top=el('div','p-top');
+      var name=el('input');name.id='p-'+p.id+'-name';name.type='text';name.value=p.name||'';
+      name.placeholder='玩家'+(idx+1);name.setAttribute('aria-label','玩家名稱');
+      name.addEventListener('input',function(){p.name=name.value;calc()});
+      var del=el('button','p-del','刪除');del.type='button';del.setAttribute('aria-label','刪除這位玩家');
+      del.addEventListener('click',function(){state.players=state.players.filter(function(x){return x!==p});renderPlayers();calc()});
+      top.appendChild(name);top.appendChild(del);
+      var f=el('div','row'),extra=null;
+      if(mtt){
+        f.appendChild(stepField('買入組數','p-'+p.id+'-entries',function(){return p.entries},function(v){p.entries=v},1));
+        f.appendChild(stepField('收掉幾人','p-'+p.id+'-kos',function(){return p.kos},function(v){p.kos=v},0));
+        var rl=el('label',null,'名次');rl.htmlFor='p-'+p.id+'-rank';
+        var sel=el('select');sel.id='p-'+p.id+'-rank';
+        [['','沒進錢圈'],['1','第一名'],['2','第二名'],['3','第三名']].forEach(function(o){
+          var op=el('option',null,o[1]);op.value=o[0];sel.appendChild(op)});
+        sel.value=String(p.rank||'');
+        sel.addEventListener('change',function(){p.rank=sel.value;calc()});
+        rl.appendChild(sel);extra=rl;
+      }else{
+        f.appendChild(numField('買入現金（合計）','p-'+p.id+'-buy',p.buy,'',function(v){p.buy=v}));
+        f.appendChild(numField('最後籌碼','p-'+p.id+'-end',p.end,'',function(v){p.end=v}));
+      }
+      var r=el('div','p-result');
+      var out=el('span','p-out');out.id='p-'+p.id+'-out';
+      var pill=el('span','pill');pill.id='p-'+p.id+'-net';
+      r.appendChild(out);r.appendChild(pill);
+      card.appendChild(top);card.appendChild(f);if(extra)card.appendChild(extra);card.appendChild(r);list.appendChild(card);
+    });
+  }
+  function setOut(p,label,value){
+    var o=$('p-'+p.id+'-out');o.textContent=label;o.appendChild(el('b',null,value));
+  }
+  function setPill(p,net,blankText){
+    var pill=$('p-'+p.id+'-net');
+    if(blankText){pill.className='pill';pill.textContent=blankText;return}
+    var c=cents(net);pill.className='pill'+netCls(net);
+    pill.textContent=c>0?'贏 '+signed(net):c<0?'輸 '+signed(net):'打平 0';
+  }
+  function tiles(arr){
+    var g=$('sum-grid');g.textContent='';
+    arr.forEach(function(t){var d=el('div',null,t[0]);d.appendChild(el('b',null,t[1]));g.appendChild(d)});
+  }
+
+  var lastText='',lastRec=null;
+  function calcCash(){
+    var rate=state.chips>0?state.cash/state.chips:0;
+    $('rate-note').textContent=rate>0
+      ?'1 籌碼 ＝ '+fmt(rate)+' 現金（1 現金 ＝ '+fmt(state.chips/state.cash)+' 籌碼）'
+      :'請輸入大於 0 的現金與籌碼數量。';
+    var tBuy=0,tChips=0,tOut=0,rows=[],blanks=0;
+    state.players.forEach(function(p,i){
+      var buy=num(p.buy),end=num(p.end),out=end*rate,net=out-buy;
+      tBuy+=buy;tChips+=end;tOut+=out;
+      rows.push({name:pname(p,i),buy:buy,end:end,net:Math.round(net*100)/100});
+      setOut(p,'可換現金',fmt(out));
+      if(blank(p.end)){blanks++;setPill(p,0,'未填籌碼')}else setPill(p,net);
+    });
+    var should=rate>0?tBuy/rate:0,diff=tChips-should;
+    tiles([['總買入現金',fmt(tBuy)],['場上應有籌碼',fmt(should)],['實際籌碼合計',fmt(tChips)],['應換回現金合計',fmt(tOut)]]);
+    var err='';
+    if(rate<=0)err='兌換比例尚未設定。';
+    else if(!state.players.length)err='還沒有玩家，請按「新增玩家」。';
+    else if(blanks)err='還有 '+blanks+' 位玩家沒填最後籌碼。';
+    else if(Math.abs(tOut-tBuy)>=0.005)err='籌碼對不上：實際比應有的'+(diff>0?'多 ':'少 ')+fmt(Math.abs(diff))+' 籌碼（相當於 '+fmt(Math.abs(diff*rate))+' 現金）。請檢查買入金額或籌碼數。';
+    var lines=['現金局（'+fmt(state.cash)+' 現金＝'+fmt(state.chips)+' 籌碼）'];
+    rows.forEach(function(r){lines.push(r.name+'：買入 '+fmt(r.buy)+'，籌碼 '+fmt(r.end)+'（'+signed(r.net)+'）')});
+    return {err:err,ok:'籌碼總數正確，帳目平衡。',lines:lines,
+      rec:{type:'cash',cash:state.cash,chips:state.chips,players:rows}};
+  }
+  function calcMtt(){
+    var buyin=num(state.buyin),bounty=num(state.bounty),n=state.players.length,totalE=0;
+    var ent=state.players.map(function(p){var e=Math.max(1,Math.round(num(p.entries))||1);totalE+=e;return e});
+    var pool=totalE*buyin,pz;
+    if(!state.manual){
+      var third=n>=5?buyin:0,rest=Math.max(0,pool-third),first=Math.min(rest,Math.round(rest*2/3/50)*50);
+      pz=state.pz=[first,rest-first,third];
+    }else pz=state.pz.map(num);
+    [0,1,2].forEach(function(i){var inp=$('prize-'+(i+1));if(document.activeElement!==inp)inp.value=pz[i]});
+    $('prize-auto').hidden=!state.manual;
+    $('prize-note').textContent=state.manual?'獎金已手動調整。'
+      :'自動計算：'+(n>=5?'第三名拿回一組買入，其餘':'')+'第一名 2/3、第二名 1/3，取到最接近的 50。';
+    var cnt=[0,0,0],sumKos=0,rows=[];
+    state.players.forEach(function(p,i){
+      var e=ent[i],rank=parseInt(p.rank,10)||0,kos=Math.max(0,Math.round(num(p.kos)));
+      if(rank)cnt[rank-1]++;
+      var prize=rank?pz[rank-1]:0;
+      var knocked=e-(rank===1?1:0)-(state.deal&&rank===2?1:0);
+      var head=(kos-knocked)*bounty,net=prize-e*buyin+head;
+      sumKos+=kos;
+      rows.push({name:pname(p,i),entries:e,rank:rank,kos:kos,out:knocked,prize:prize,net:Math.round(net*100)/100});
+      setOut(p,'獎金 '+fmt(prize)+'　人頭 '+(cents(head)===0?'0':signed(head))+'　買入',fmt(e*buyin));
+      setPill(p,net);
+    });
+    var expect=Math.max(0,totalE-(state.deal?2:1)),pzSum=pz[0]+pz[1]+pz[2];
+    tiles([['總買入組數',totalE+' 組'],['獎金池',fmt(pool)],['人頭（已填／應有）',sumKos+' ／ '+expect],['人頭獎金合計',fmt(expect*bounty)]]);
+    var err='',need=[];
+    if(cnt[0]!==1)need.push('第一名');
+    if(cnt[1]!==1)need.push('第二名');
+    if(pz[2]>0&&cnt[2]!==1)need.push('第三名');
+    if(buyin<=0)err='請輸入每組買入金額。';
+    else if(n<2)err='至少要有兩位玩家。';
+    else if(need.length)err='請指定名次：'+need.join('、')+'各要剛好一位。';
+    else if(Math.abs(pzSum-pool)>=0.005)err='獎金對不上：三個名次加起來 '+fmt(pzSum)+'，獎金池是 '+fmt(pool)+'，差 '+fmt(Math.abs(pzSum-pool))+'。';
+    else if(bounty>0&&sumKos!==expect)err='人頭對不上：填了 '+sumKos+' 顆，應該是 '+expect+' 顆（總組數 − '+(state.deal?2:1)+'）。'+
+      (!state.deal&&sumKos===expect-1?'如果最後兩人是 deal，請勾選上面的「最後兩人 deal」。':'');
+    var lines=['錦標賽（每組 '+fmt(buyin)+'，共 '+totalE+' 組，獎金池 '+fmt(pool)+(state.deal?'，deal':'')+'）'];
+    rows.forEach(function(r){lines.push(r.name+'：'+r.entries+' 組'+(r.rank?'，第 '+r.rank+' 名 '+fmt(r.prize):'')+(r.kos?'，收 '+r.kos+' 人':'')+'（'+signed(r.net)+'）')});
+    return {err:err,ok:'名次、獎金和人頭都對上，帳目平衡。',lines:lines,
+      rec:{type:'mtt',buyin:buyin,bounty:bounty,deal:state.deal,pool:pool,players:rows}};
+  }
+  function calc(){
+    var mtt=state.mode==='mtt';
+    $('mode-cash').setAttribute('aria-pressed',mtt?'false':'true');
+    $('mode-mtt').setAttribute('aria-pressed',mtt?'true':'false');
+    $('cash-settings').hidden=mtt;$('mtt-settings').hidden=!mtt;$('prize-card').hidden=!mtt;
+    var r=mtt?calcMtt():calcCash(),chk=$('check');
+    chk.className='check '+(r.err?'bad':'ok');chk.textContent=r.err||r.ok;
+    if(r.err)r.lines.push('注意：'+r.err);
+    lastText=r.lines.join('\n');lastRec=r.err?null:r.rec;
+    if(!$('copy-out').hidden)$('copy-out').value=lastText;
+    var sb=$('save-day');sb.disabled=!!r.err;sb.textContent='儲存這一場';
+    $('save-hint').hidden=false;$('save-msg').hidden=true;
+    store(KEY,state);
+  }
+
+  function bind(id,key){
+    $(id).value=state[key];
+    $(id).addEventListener('input',function(e){state[key]=num(e.target.value);calc()});
+  }
+  bind('rate-cash','cash');bind('rate-chips','chips');bind('mtt-buyin','buyin');bind('mtt-bounty','bounty');
+  $('mtt-deal').checked=state.deal;
+  $('mtt-deal').addEventListener('change',function(e){state.deal=e.target.checked;calc()});
+  ['cash','mtt'].forEach(function(m){$('mode-'+m).addEventListener('click',function(){state.mode=m;renderPlayers();calc()})});
+  [0,1,2].forEach(function(i){$('prize-'+(i+1)).addEventListener('input',function(e){
+    if(!state.manual){state.manual=true;state.pz=state.pz.slice()}
+    state.pz[i]=num(e.target.value);calc()})});
+  $('prize-auto').addEventListener('click',function(){state.manual=false;calc()});
+  $('prize-split').addEventListener('click',function(){
+    var total=0;state.players.forEach(function(p){total+=Math.max(1,Math.round(num(p.entries))||1)});
+    var third=num(state.pz[2]),half=(total*num(state.buyin)-third)/2;
+    state.manual=true;state.pz=[half,half,third];state.deal=true;$('mtt-deal').checked=true;calc();
+  });
+  $('add-player').addEventListener('click',function(){
+    var p=newPlayer(nextId++,'',state.cash);state.players.push(p);renderPlayers();calc();
+    var e=$('p-'+p.id+'-name');if(e)e.focus();
+  });
+  $('reset').addEventListener('click',function(){
+    state.players.forEach(function(p){p.buy=state.cash;p.end='';p.entries=1;p.rank='';p.kos=''});
+    state.deal=false;state.manual=false;$('mtt-deal').checked=false;renderPlayers();calc();
+  });
+  $('copy').addEventListener('click',function(){copyText(lastText,$('copy'),'已複製',$('copy-out'))});
+  $('save-date').value=today();
+  $('save-day').addEventListener('click',function(){
+    if(!lastRec)return;
+    var date=$('save-date').value||today(),rec=JSON.parse(JSON.stringify(lastRec));
+    rec.id=Date.now();rec.date=date;hist.push(rec);
+    var ok=saveHist(),m=$('save-msg'),b=$('save-day');
+    b.disabled=true;b.textContent='已儲存';$('save-hint').hidden=true;m.hidden=false;
+    m.textContent=ok?'已存入 '+date+'，並加到未結帳。要付錢時到「結帳」分頁；下一場請按「重新開局」。':'這個瀏覽器不允許儲存資料，關掉頁面後紀錄會消失。';
+  });
+
+  /* ---------- 共用計算 ---------- */
+  function realOf(net,d){return net>0?net-d:net<0?net+d:0}
+  function discText(net,d){return d>0?(net>0?'打折 ':'被折扣 ')+fmt(d):'—'}
+  function clampDisc(d,net){return Math.min(Math.abs(Math.round(net*100)/100),Math.max(0,num(d)))}
+  function byDateAsc(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:a.id>b.id?1:0)}
+  function range(a,b){return a===b?a:a+' ～ '+b}
+  function sumNets(recs){
+    var order=[],net=Object.create(null);
+    recs.forEach(function(r){r.players.forEach(function(p){if(!(p.name in net)){net[p.name]=0;order.push(p.name)}net[p.name]+=num(p.net)})});
+    return {order:order,net:net};
+  }
+  function settleRows(recs,disc){
+    var s=sumNets(recs),w=0,l=0;
+    var rows=s.order.map(function(n){
+      var v=s.net[n],d=clampDisc(disc?disc[n]:0,v);
+      if(v>0)w+=d;else if(v<0)l+=d;
+      return {name:n,raw:v,disc:d,net:realOf(v,d)};
+    });
+    return {rows:rows,w:w,l:l,ok:Math.abs(w-l)<0.005};
+  }
+  function gamesOf(s){
+    var m=Object.create(null);hist.forEach(function(r){m[r.id]=r});
+    return s.gameIds.map(function(id){return m[id]}).filter(Boolean).sort(byDateAsc);
+  }
+
+  /* ---------- 結帳 ---------- */
+  var cutoff=null,blockSeq=0;
+  function settleBlock(title,recs,disc,editable,onChange){
+    var s=sumNets(recs),api={ok:false,text:'',onUpd:null},seq=++blockSeq;
+    var wrap=el('div','sum'),tw=el('div','tbl-wrap'),tb=el('table'),th=el('thead'),hr=el('tr'),body=el('tbody'),cells=Object.create(null);
+    ['玩家','合計輸贏','折扣','實收'].forEach(function(t){hr.appendChild(el('th',null,t))});
+    th.appendChild(hr);tb.appendChild(th);tb.appendChild(body);tw.appendChild(tb);
+    s.order.forEach(function(n,i){
+      var v=s.net[n],tr=el('tr'),td=el('td');
+      tr.appendChild(el('td',null,n));tr.appendChild(netEl(v,'td'));
+      if(editable){
+        var inp=el('input');inp.type='number';inp.inputMode='decimal';inp.min='0';inp.step='any';inp.placeholder='0';
+        inp.id='disc-'+seq+'-'+i;inp.setAttribute('aria-label',n+(v>0?' 打折金額':' 被折扣金額'));
+        inp.value=num(disc[n])>0?disc[n]:'';if(cents(v)===0)inp.disabled=true;
+        inp.addEventListener('input',function(){var x=num(inp.value);if(x>0)disc[n]=x;else delete disc[n];onChange();upd()});
+        td.appendChild(inp);
+      }else td.textContent=discText(v,clampDisc(disc[n],v));
+      tr.appendChild(td);cells[n]=el('td');tr.appendChild(cells[n]);body.appendChild(tr);
+    });
+    var chk=el('p','check'),ul=el('ul','pay');
+    function upd(){
+      var res=settleRows(recs,disc),lines=[title];
+      res.rows.forEach(function(r){
+        var c=cells[r.name];c.className='n'+netCls(r.net);c.textContent=cents(r.net)===0?'0':signed(r.net);
+        lines.push(r.name+'：'+signed(r.raw)+(r.disc>0?'，'+discText(r.raw,r.disc)+'，實收 '+signed(r.net):''));
+      });
+      ul.textContent='';
+      if(!res.ok){
+        chk.className='check bad';chk.textContent='折扣對不上：贏家共打折 '+fmt(res.w)+'，輸家共被折扣 '+fmt(res.l)+'，兩邊要相等。';
+        lines.push('注意：折扣金額尚未對上');
+      }else{
+        chk.className='check ok';chk.textContent=res.w>0?'共打折 '+fmt(res.w)+'，以下是誰付給誰：':'以下是誰付給誰：';
+        var pays=settle(res.rows);
+        if(!pays.length){var li0=el('li');li0.appendChild(el('span',null,'大家都打平，不需要轉帳。'));ul.appendChild(li0)}
+        else lines.push('—— 轉帳 ——');
+        pays.forEach(function(t){
+          var li=el('li');li.appendChild(el('span',null,t.from+' 付給 '+t.to));li.appendChild(el('b',null,fmt(t.amt)));ul.appendChild(li);
+          lines.push(t.from+' 付給 '+t.to+' '+fmt(t.amt));
+        });
+      }
+      api.ok=res.ok;api.text=lines.join('\n');api.rows=res.rows;
+      if(api.onUpd)api.onUpd();
+    }
+    wrap.appendChild(tw);
+    if(editable)wrap.appendChild(el('p','note','折扣欄：贏家填打折金額（少收），輸家填被折扣金額（少付），兩邊合計要相等。沒有折扣就留空。'));
+    wrap.appendChild(chk);wrap.appendChild(ul);
+    api.node=wrap;upd();return api;
+  }
+  function copyRow(api,label){
+    var cp=el('button',null,label),area=el('textarea');cp.type='button';
+    area.readOnly=true;area.hidden=true;area.style.cssText='font-size:14px;min-height:120px';area.setAttribute('aria-label','結帳文字');
+    cp.addEventListener('click',function(){copyText(api.text,cp,'已複製',area)});
+    return [cp,area];
+  }
+  function gameList(recs){
+    var d=el('details','game'),s=el('summary');s.appendChild(el('b',null,'包含的場次'));s.appendChild(el('span','note',recs.length+' 場'));d.appendChild(s);
+    var ul=el('ul','pay');
+    recs.forEach(function(r){var li=el('li');li.appendChild(el('span',null,r.date));li.appendChild(el('span','note',typeName(r)));ul.appendChild(li)});
+    d.appendChild(ul);return d;
+  }
+  function renderSettle(){
+    var box=$('settle-open');box.textContent='';
+    var sid=settledIds(),open=hist.filter(function(r){return !sid[r.id]}).sort(byDateAsc);
+    $('settle-none').hidden=open.length>0;box.hidden=!open.length;
+    if(open.length){
+      var dates=[];open.forEach(function(r){if(dates.indexOf(r.date)<0)dates.push(r.date)});dates.reverse();
+      if(dates.indexOf(cutoff)<0)cutoff=dates[0];
+      var lab=el('label',null,'結帳到哪一天');lab.htmlFor='settle-cutoff';
+      var sel=el('select');sel.id='settle-cutoff';
+      dates.forEach(function(d){var op=el('option',null,d);op.value=d;sel.appendChild(op)});
+      sel.value=cutoff;sel.addEventListener('change',function(){cutoff=sel.value;renderSettle()});
+      lab.appendChild(sel);box.appendChild(lab);
+      var recs=open.filter(function(r){return r.date<=cutoff}),from=recs[0].date,rest=open.length-recs.length;
+      var title=range(from,cutoff)+' 結帳（'+recs.length+' 場）';
+      box.appendChild(el('p','note',range(from,cutoff)+'，共 '+recs.length+' 場'+(rest?'。另有 '+rest+' 場日期較晚，這次不結。':'。')));
+      var api=settleBlock(title,recs,draft,true,function(){store(FKEY,draft)});
+      box.appendChild(api.node);
+      var cr=copyRow(api,'複製結帳結果'),go=el('button','primary','結帳');go.type='button';
+      api.onUpd=function(){go.disabled=!api.ok};api.onUpd();
+      go.addEventListener('click',function(){
+        if(!api.ok)return;
+        var disc={};api.rows.forEach(function(r){if(r.disc>0)disc[r.name]=r.disc});
+        settles.push({id:Date.now(),from:from,to:cutoff,disc:disc,gameIds:recs.map(function(r){return r.id})});
+        draft={};store(FKEY,draft);saveSettles();renderSettle();
+      });
+      var row=el('div','row');cr[0].style.flex='1';go.style.flex='1';row.appendChild(cr[0]);row.appendChild(go);
+      box.appendChild(row);box.appendChild(cr[1]);box.appendChild(gameList(recs));
+    }
+    var cl=$('settle-closed');cl.textContent='';
+    var list=settles.map(function(s){return {s:s,recs:gamesOf(s)}}).filter(function(x){return x.recs.length});
+    $('closed-none').hidden=list.length>0;
+    list.sort(function(a,b){return a.s.to<b.s.to?1:a.s.to>b.s.to?-1:(a.s.id<b.s.id?1:-1)});
+    list.forEach(function(x){
+      var s=x.s,d=el('details','game'),sm=el('summary');
+      sm.appendChild(el('b',null,range(s.from,s.to)));sm.appendChild(el('span','note',x.recs.length+' 場'));d.appendChild(sm);
+      var api=settleBlock(range(s.from,s.to)+' 結帳（'+x.recs.length+' 場）',x.recs,s.disc||{},false);
+      var inner=el('div','sum');inner.appendChild(api.node);
+      var cr=copyRow(api,'複製結帳結果');inner.appendChild(cr[0]);inner.appendChild(cr[1]);inner.appendChild(gameList(x.recs));
+      var undo=el('button','danger','取消結帳');undo.type='button';
+      undo.addEventListener('click',function(){
+        if(!undo.dataset.sure){undo.dataset.sure='1';undo.textContent='再按一次確定取消（場次會回到未結帳）';return}
+        settles=settles.filter(function(y){return y!==s});saveSettles();
+        Object.keys(s.disc||{}).forEach(function(n){if(!(num(draft[n])>0))draft[n]=s.disc[n]});store(FKEY,draft);renderSettle();
+      });
+      inner.appendChild(undo);d.appendChild(inner);cl.appendChild(d);
+    });
+  }
+
+  /* ---------- 玩家與月份篩選 ---------- */
+  function names(){var seen=Object.create(null),out=[];
+    hist.forEach(function(r){r.players.forEach(function(p){if(!seen[p.name]){seen[p.name]=1;out.push(p.name)}})});return out}
+  function pickWho(){var ns=names();if(who!=='*'&&ns.indexOf(who)<0)who=ns.length?ns[0]:'*';return ns}
+  function renderWho(id,ns){
+    var box=$(id);box.textContent='';box.hidden=!ns.length;
+    ns.concat(['*']).forEach(function(n){
+      var b=el('button',null,n==='*'?'全部':n);b.type='button';b.setAttribute('aria-pressed',n===who?'true':'false');
+      b.addEventListener('click',function(){who=n;try{localStorage.setItem(WKEY,n)}catch(e){}renderHist();renderStats()});
+      box.appendChild(b);
+    });
+  }
+  var month='*';
+  function ym(d){return String(d).slice(0,7)}
+  function months(){var seen=Object.create(null),out=[];
+    hist.forEach(function(r){var m=ym(r.date);if(!seen[m]){seen[m]=1;out.push(m)}});return out.sort().reverse()}
+  function inMonth(r){return month==='*'||ym(r.date)===month}
+  function renderMonth(id){
+    var ms=months();if(month!=='*'&&ms.indexOf(month)<0)month='*';
+    var sel=$(id);sel.textContent='';
+    [['*','全部月份']].concat(ms.map(function(m){return [m,m]})).forEach(function(o){
+      var op=el('option',null,o[1]);op.value=o[0];sel.appendChild(op)});
+    sel.value=month;
+  }
+  $('month-stats').addEventListener('change',function(e){month=e.target.value;renderStats()});
+  $('month-history').addEventListener('change',function(e){month=e.target.value;renderHist()});
+
+  /* ---------- 場次紀錄 ---------- */
+  function detail(rec,p){
+    if(rec.type==='mtt')return num(p.entries)+' 組'+(p.rank?'，第 '+p.rank+' 名':'')+(num(p.prize)?'，獎金 '+fmt(num(p.prize)):'')+(num(p.kos)?'，收 '+num(p.kos)+' 人':'');
+    return '買入 '+fmt(num(p.buy))+'，籌碼 '+fmt(num(p.end));
+  }
+  function gameItem(rec,settled){
+    var d=el('details','game'),s=el('summary');
+    var head=rec.type==='mtt'?'每組 '+fmt(num(rec.buyin))+'，獎金池 '+fmt(num(rec.pool))+(rec.deal?'，deal':''):fmt(num(rec.cash))+' 現金＝'+fmt(num(rec.chips))+' 籌碼';
+    var left=el('span');left.appendChild(el('b',null,typeName(rec)+' '));left.appendChild(el('span','tag',settled?'已結帳':'未結帳'));
+    s.appendChild(left);s.appendChild(el('span','note',head));d.appendChild(s);
+    var ul=el('ul','pay');
+    rec.players.forEach(function(p){var li=el('li');li.appendChild(el('span',null,p.name+'　'+detail(rec,p)));li.appendChild(netEl(p.net,'b'));ul.appendChild(li)});
+    d.appendChild(ul);
+    if(settled){d.appendChild(el('p','note','這一場已結帳。要刪除請先到「結帳」分頁取消那筆結帳。'));return d}
+    var del=el('button','danger','刪除這一場');del.type='button';
+    del.addEventListener('click',function(){
+      if(!del.dataset.sure){del.dataset.sure='1';del.textContent='再按一次確定刪除';return}
+      hist=hist.filter(function(x){return x!==rec});saveHist();renderHist();
+    });
+    d.appendChild(del);return d;
+  }
+  function renderHist(){
+    var box=$('hist-days');box.textContent='';
+    $('hist-empty').hidden=hist.length>0;
+    var ns=pickWho();renderWho('who-history',ns);
+    renderMonth('month-history');$('month-history-wrap').hidden=!hist.length;
+    var per=who!=='*'&&hist.length>0;
+    box.hidden=per;$('hist-person').hidden=!per;
+    var sid=settledIds(),sorted=hist.filter(inMonth).sort(function(a,b){return byDateAsc(b,a)});
+    var pr=$('hist-person-rows');pr.textContent='';
+    if(per){
+      sorted.forEach(function(rec){rec.players.forEach(function(p){
+        if(p.name!==who)return;
+        var tr=el('tr');tr.appendChild(el('td',null,rec.date));tr.appendChild(el('td',null,typeName(rec)));
+        tr.appendChild(el('td',null,detail(rec,p)));tr.appendChild(netEl(p.net,'td'));
+        tr.appendChild(el('td',null,sid[rec.id]?'已結帳':'未結帳'));pr.appendChild(tr);
+      })});
+      return;
+    }
+    var groups=[],map=Object.create(null);
+    sorted.forEach(function(r){if(!map[r.date]){map[r.date]=[];groups.push(r.date)}map[r.date].push(r)});
+    groups.forEach(function(dt){
+      var recs=map[dt].slice().reverse(),sec=el('section','card sum'),s=sumNets(recs);
+      sec.appendChild(el('h2',null,dt+'　當日合計（'+recs.length+' 場）'));
+      var ul=el('ul','pay');
+      s.order.forEach(function(n){var li=el('li');li.appendChild(el('span',null,n));li.appendChild(netEl(s.net[n],'b'));ul.appendChild(li)});
+      sec.appendChild(ul);sec.appendChild(el('h2',null,'場次'));
+      recs.forEach(function(r){sec.appendChild(gameItem(r,!!sid[r.id]))});
+      box.appendChild(sec);
+    });
+  }
+
+  /* ---------- 統計 ---------- */
+  function buildStats(recs,sets){
+    var byDate=Object.create(null),P=Object.create(null),order=[];
+    function get(n){var a=P[n];
+      if(!a){a=P[n]={name:n,games:0,cash:0,mtt:0,wins:0,total:0,give:0,got:0,real:0,first:0,itm:0,kos:0,events:[]};order.push(a)}return a}
+    recs.forEach(function(rec){
+      var day=byDate[rec.date]||(byDate[rec.date]=Object.create(null));
+      rec.players.forEach(function(p){
+        var a=get(p.name),n=num(p.net);a.games++;a.total+=n;if(n>0)a.wins++;
+        if(rec.type==='mtt'){a.mtt++;if(+p.rank===1)a.first++;if(num(p.prize)>0)a.itm++;a.kos+=num(p.kos)}else a.cash++;
+        day[p.name]=(day[p.name]||0)+n;
+      });
+    });
+    var dates=Object.keys(byDate).sort();
+    dates.forEach(function(dt){for(var name in byDate[dt])P[name].events.push({date:dt,k:0,label:'當日輸贏',amt:byDate[dt][name]})});
+    sets.forEach(function(s){settleRows(gamesOf(s),s.disc||{}).rows.forEach(function(r){
+      if(!(r.disc>0))return;var a=get(r.name);
+      if(r.raw>0){a.give+=r.disc;a.events.push({date:s.to,k:1,label:'結帳打折',amt:-r.disc})}
+      else{a.got+=r.disc;a.events.push({date:s.to,k:1,label:'結帳被折扣',amt:r.disc})}
+    })});
+    order.forEach(function(a){
+      a.real=a.total-a.give+a.got;
+      a.events.sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:x.k-y.k});
+      var c=0;a.events.forEach(function(e){c+=e.amt;e.cum=c});
+    });
+    order.sort(function(a,b){return b.real-a.real});
+    return {order:order,dates:dates,P:P,byDate:byDate};
+  }
+  function tile(box,label,value,cls){var d=el('div',cls||null,label);var b=el('b',null,value);d.appendChild(b);box.appendChild(d);return b}
+  function netTile(box,label,n,cls){var b=tile(box,label,cents(n)===0?'0':signed(n),cls);b.className='n'+netCls(n)}
+  function renderMonthly(){
+    var hd=$('monthly-head'),body=$('monthly-rows');hd.textContent='';body.textContent='';
+    var all=buildStats(hist,settles).order;
+    var cols=who==='*'?all.map(function(a){return a.name}):['場次','總輸贏','打折金額','被折扣金額','實收金額'];
+    hd.appendChild(el('th',null,'月份'));cols.forEach(function(c){hd.appendChild(el('th',null,c))});
+    months().forEach(function(m){
+      var st=buildStats(hist.filter(function(r){return ym(r.date)===m}),settles.filter(function(s){return ym(s.to)===m})),tr=el('tr');
+      tr.appendChild(el('td',null,m));
+      if(who==='*')cols.forEach(function(n){var a=st.P[n];tr.appendChild(a?netEl(a.real,'td'):el('td',null,'—'))});
+      else{
+        var a=st.P[who];if(!a)return;
+        tr.appendChild(el('td',null,a.games));tr.appendChild(netEl(a.total,'td'));
+        tr.appendChild(el('td',null,fmt(a.give)));tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.real,'td'));
+      }
+      body.appendChild(tr);
+    });
+  }
+  function renderStats(){
+    var has=hist.length>0;
+    $('stats-empty').hidden=has;$('stats-body').hidden=!has;$('daily-card').hidden=!has;$('monthly-card').hidden=!has;
+    if(!has)return;
+    var ns=pickWho();renderWho('who-stats',ns);
+    renderMonth('month-stats');renderMonthly();
+    var recs=hist.filter(inMonth),sets=settles.filter(function(s){return month==='*'||ym(s.to)===month});
+    var st=buildStats(recs,sets),box=$('stats-tiles'),head=$('stats-head'),rowsEl=$('stats-rows');
+    box.textContent='';head.textContent='';rowsEl.textContent='';
+    function heads(arr){arr.forEach(function(t){head.appendChild(el('th',null,t))})}
+    var sid=settledIds(),openN=recs.filter(function(r){return !sid[r.id]&&(who==='*'||r.players.some(function(p){return p.name===who}))}).length;
+    if(who!=='*'){
+      $('daily-card').hidden=true;
+      var a=st.P[who];
+      if(!a){box.appendChild(el('div','wide',month+' 沒有 '+who+' 的紀錄。'));return}
+      tile(box,'場次',a.games+' 場');
+      tile(box,'現金局／錦標賽',a.cash+' ／ '+a.mtt);
+      tile(box,'勝率',a.games?Math.round(a.wins/a.games*100)+'%（贏 '+a.wins+' 場）':'—');
+      if(a.games)netTile(box,'平均每場輸贏',a.total/a.games);else tile(box,'平均每場輸贏','—');
+      if(a.mtt){tile(box,'錦標賽冠軍／進錢圈',a.first+' ／ '+a.itm+' 次');tile(box,'錦標賽收掉人頭',a.kos+' 顆')}
+      netTile(box,'總輸贏（折扣前）',a.total,'wide');
+      tile(box,'打折金額（贏時少收）',fmt(a.give));
+      tile(box,'被折扣金額（輸時少付）',fmt(a.got));
+      netTile(box,'實收金額（折扣後）',a.real,'wide');
+      if(openN)tile(box,'未結帳',openN+' 場還沒結帳，折扣尚未計入','wide');
+      heads(['日期','項目','金額','累計實收']);
+      a.events.slice().reverse().forEach(function(x){
+        var tr=el('tr');tr.appendChild(el('td',null,x.date));tr.appendChild(el('td',null,x.label));
+        tr.appendChild(netEl(x.amt,'td'));tr.appendChild(netEl(x.cum,'td'));rowsEl.appendChild(tr);
+      });
+      return;
+    }
+    tile(box,'總場次',recs.length+' 場');tile(box,'有紀錄的天數',st.dates.length+' 天');
+    if(openN)tile(box,'未結帳',openN+' 場還沒結帳，折扣尚未計入','wide');
+    heads(['玩家','場次','總輸贏','打折金額','被折扣金額','實收金額']);
+    st.order.forEach(function(a){
+      var tr=el('tr');tr.appendChild(el('td',null,a.name));tr.appendChild(el('td',null,a.games));
+      tr.appendChild(netEl(a.total,'td'));tr.appendChild(el('td',null,fmt(a.give)));
+      tr.appendChild(el('td',null,fmt(a.got)));tr.appendChild(netEl(a.real,'td'));rowsEl.appendChild(tr);
+    });
+    var hd=$('daily-head');hd.textContent='';hd.appendChild(el('th',null,'日期'));
+    st.order.forEach(function(a){hd.appendChild(el('th',null,a.name))});
+    var db=$('daily-rows');db.textContent='';
+    st.dates.slice().reverse().forEach(function(dt){
+      var tr=el('tr');tr.appendChild(el('td',null,dt));
+      st.order.forEach(function(a){var v=st.byDate[dt][a.name];tr.appendChild(v==null?el('td',null,'—'):netEl(v,'td'))});
+      db.appendChild(tr);
+    });
+  }
+
+  /* ---------- 分頁、備份 ---------- */
+  var VIEWS=['calc','settle','history','stats'];
+  function show(v){
+    VIEWS.forEach(function(k){$('view-'+k).hidden=k!==v;$('tab-'+k).setAttribute('aria-selected',k===v?'true':'false')});
+    if(v==='settle'){cutoff=null;renderSettle()}
+    if(v==='history')renderHist();
+    if(v==='stats')renderStats();
+  }
+  VIEWS.forEach(function(k){$('tab-'+k).addEventListener('click',function(){show(k)})});
+
+  $('bk-copy').addEventListener('click',function(){
+    var m=$('bk-msg');m.hidden=false;m.textContent='共 '+hist.length+' 場紀錄、'+settles.length+' 筆結帳。複製後請貼到記事本或 LINE 保存。';
+    copyText(JSON.stringify({v:3,hist:hist,settles:settles}),$('bk-copy'),'已複製',$('bk-text'));
+  });
+  $('bk-import').addEventListener('click',function(){
+    var t=$('bk-text'),m=$('bk-msg');m.hidden=false;
+    if(t.hidden||!t.value.trim()){t.hidden=false;t.value='';t.focus();m.textContent='把備份文字貼在上方的框裡，再按一次「匯入備份」。';return}
+    var data=null;try{data=JSON.parse(t.value)}catch(e){}
+    var arr=Array.isArray(data)?data:data&&Array.isArray(data.hist)?data.hist:null;
+    if(!arr){m.textContent='這段文字不是有效的備份，請確認有完整複製。';return}
+    var ids=Object.create(null),added=0;hist.forEach(function(r){ids[r.id]=1});
+    arr.forEach(function(r){
+      if(r&&r.id&&typeof r.date==='string'&&Array.isArray(r.players)&&!ids[r.id]){hist.push(r);ids[r.id]=1;added++}});
+    var obj=data&&!Array.isArray(data)?data:{};
+    if(Array.isArray(obj.settles)){
+      var sid=settledIds(),have=Object.create(null);settles.forEach(function(s){have[s.id]=1});
+      obj.settles.forEach(function(s){
+        if(!s||!s.id||have[s.id]||!Array.isArray(s.gameIds)||typeof s.to!=='string')return;
+        var g=s.gameIds.filter(function(id){return ids[id]&&!sid[id]});if(!g.length)return;
+        var ns={id:s.id,from:String(s.from||s.to),to:s.to,disc:s.disc&&typeof s.disc==='object'?s.disc:{},gameIds:g};
+        settles.push(ns);g.forEach(function(id){sid[id]=ns});
+      });
+    }
+    saveHist();saveSettles();migrate(obj.days);renderHist();t.value='';t.hidden=true;
+    m.textContent='已匯入 '+added+' 場新紀錄'+(added<arr.length?'（其餘已存在或格式不符）':'')+'。';
+  });
+
+  renderPlayers();calc();
+})();
+</script>
 </body>
 </html>
